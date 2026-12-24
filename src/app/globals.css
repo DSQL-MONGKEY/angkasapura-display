@@ -56,50 +56,70 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* Full-screen kiosk background (covers letterboxing at any viewport). */
+/* Full-screen kiosk background (covers letterboxing at any viewport).
+ * Moving gradient: two oversized composited layers animated via transform
+ * only (no repaint) — visible motion, 60fps-safe on Android TV WebView GPUs. */
 .kiosk-root {
   position: fixed;
   inset: 0;
   overflow: hidden;
+  background-color: var(--c-bg-0);
+}
+
+.kiosk-gradient {
+  position: absolute;
+  inset: -24%;
   background:
-    radial-gradient(70% 45% at 72% 58%, rgba(64, 199, 226, 0.42), transparent 62%),
-    radial-gradient(55% 35% at 96% 30%, rgba(199, 238, 247, 0.16), transparent 60%),
+    radial-gradient(52% 44% at 66% 42%, rgba(64, 199, 226, 0.48), transparent 65%),
+    radial-gradient(40% 34% at 22% 26%, rgba(23, 90, 112, 0.9), transparent 70%),
     linear-gradient(
       155deg,
       var(--c-bg-0) 0%,
-      #0d4356 26%,
-      var(--c-bg-2) 52%,
+      #0d4356 28%,
+      var(--c-bg-2) 54%,
       #127a95 74%,
       var(--c-bg-3) 100%
     );
-}
-
-/*
- * Ultra-subtle 60s drift layer — burn-in mitigation for 24/7 signage.
- * Nearly invisible by design; respect reduced-motion anyway.
- */
-.kiosk-drift {
-  position: absolute;
-  inset: -12%;
-  background:
-    radial-gradient(55% 38% at 68% 32%, rgba(255, 255, 255, 0.1), transparent 70%),
-    radial-gradient(40% 30% at 30% 70%, rgba(10, 30, 42, 0.35), transparent 75%);
-  animation: kiosk-drift 60s ease-in-out infinite alternate;
+  animation: kiosk-gradient-move 48s ease-in-out infinite alternate;
   will-change: transform;
   pointer-events: none;
 }
 
-@keyframes kiosk-drift {
-  from {
-    transform: translate3d(-1.5%, -1%, 0) scale(1);
+.kiosk-gradient-accent {
+  position: absolute;
+  inset: -20%;
+  background:
+    radial-gradient(38% 30% at 78% 30%, rgba(199, 238, 247, 0.2), transparent 65%),
+    radial-gradient(30% 26% at 30% 78%, rgba(9, 44, 58, 0.55), transparent 70%);
+  animation: kiosk-gradient-accent-move 36s ease-in-out infinite alternate;
+  will-change: transform;
+  pointer-events: none;
+}
+
+@keyframes kiosk-gradient-move {
+  0% {
+    transform: translate3d(-3.5%, -2.5%, 0) scale(1) rotate(0deg);
   }
-  to {
-    transform: translate3d(1.5%, 1%, 0) scale(1.05);
+  50% {
+    transform: translate3d(0.5%, 1%, 0) scale(1.05) rotate(1.6deg);
+  }
+  100% {
+    transform: translate3d(3.5%, 2.5%, 0) scale(1.1) rotate(3deg);
+  }
+}
+
+@keyframes kiosk-gradient-accent-move {
+  0% {
+    transform: translate3d(2.5%, 2%, 0) scale(1.06) rotate(-1.5deg);
+  }
+  100% {
+    transform: translate3d(-2.5%, -2%, 0) scale(1) rotate(1deg);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .kiosk-drift {
+  .kiosk-gradient,
+  .kiosk-gradient-accent {
     animation: none;
   }
 }

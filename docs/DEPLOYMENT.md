@@ -33,7 +33,7 @@ Nilai `.env` yang wajib diganti di produksi:
 | `POSTGRES_PASSWORD` | password DB |
 | `MQTT_*_PASSWORD` | password user `svc-ingest`, `iot`, `tv` (harus = auth-bootstrap.csv) |
 | `INGEST_HTTP_TOKEN` | token HTTP ingest (boleh kosong untuk menonaktifkan) |
-| `DISPLAY_DD06_TOKEN` / `DISPLAY_DD07_TOKEN` | token URL kiosk per TV (jika tidak di-set: `dev-token-dd06`/`dd07`) |
+| `DISPLAY_DD06_TOKEN` / `DISPLAY_DD07_TOKEN` / `DISPLAY_DD08_TOKEN` | token URL kiosk per TV (jika tidak di-set: `dev-token-dd06`/`dd07`/`dd08`) |
 | `NEXT_PUBLIC_MQTT_WS_URL` | opsional; default `ws://<hostname-tv>:8083/mqtt` otomatis |
 
 ## 3. Jalankan
@@ -73,6 +73,7 @@ Kiosk URL per TV (masukkan ke Fully Kiosk Browser Lock, start on boot):
 ```
 http://<mini-pc>:3000/tv/DD.06?token=<DISPLAY_DD06_TOKEN>   # TV Pria–Difabel
 http://<mini-pc>:3000/tv/DD.07?token=<DISPLAY_DD07_TOKEN>   # TV Wanita–Nursery
+http://<mini-pc>:3000/tv/DD.08?token=<DISPLAY_DD08_TOKEN>   # Board gabungan (opsional)
 ```
 
 Rekomendasi Fully Kiosk: Web Content Settings → aktifkan "Keep screen on",

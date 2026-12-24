@@ -177,6 +177,33 @@ const DISPLAYS: DisplaySeedSpec[] = [
       },
     },
   },
+  {
+    // Combined board — exact composition of the reference signage:
+    // Pria + Wanita main cards, 3 facility cards, nearest both directions.
+    code: "DD.08",
+    token: process.env.DISPLAY_DD08_TOKEN ?? "dev-token-dd08",
+    slots: {
+      MAIN_A: "MALE",
+      MAIN_B: "FEMALE",
+      FAC_1: "ACCESSIBLE",
+      FAC_2: "FAMILY",
+      FAC_3: "NURSERY",
+    },
+    nearest: {
+      LEFT: {
+        walkMinutes: 5,
+        female: "FEMALE-W",
+        male: "MALE",
+        accessible: "ACCESSIBLE",
+      },
+      RIGHT: {
+        walkMinutes: 5,
+        female: "FEMALE",
+        male: "MALE",
+        accessible: "ACCESSIBLE",
+      },
+    },
+  },
 ];
 
 async function main() {

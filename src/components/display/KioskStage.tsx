@@ -38,7 +38,8 @@ export function KioskStage({
 
   return (
     <div ref={containerRef} className="kiosk-root">
-      <div className="kiosk-drift" />
+      <div className="kiosk-gradient" />
+      <div className="kiosk-gradient-accent" />
       <div className="absolute inset-0">
         <div
           className="kiosk-canvas"

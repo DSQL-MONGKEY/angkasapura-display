@@ -19,8 +19,14 @@ WebSocket MQTT putus, TV otomatis fallback ke REST API tanpa reload halaman.
 - **Anti burn-in** — drift gradient 60s yang nyaris tak terlihat.
 - **Data basi terdeteksi** — zona tanpa telemetry > 5 menit ditampilkan amber.
 - **Layout tailored per TV** — slot kartu dikonfigurasi via DB
-  (`DisplaySlot`): DD.06 = Pria+Difabel, DD.07 = Wanita+Nursery, plus kartu
-  "Toilet Terdekat" kiri/kanan per lokasi TV.
+  (`DisplaySlot`): DD.06 = Pria+Difabel, DD.07 = Wanita+Nursery,
+  DD.08 = Gabungan (Pria+Wanita+3 fasilitas, persis komposisi referensi),
+  plus kartu "Toilet Terdekat" kiri/kanan per lokasi TV.
+- **Moving gradient** — latar dua lapis composited transform (48s + 36s,
+  tanpa repaint) yang aman untuk GPU Android TV; hormat
+  `prefers-reduced-motion`.
+- **Responsif dual-orientation** — portrait 1080×1920 (TV) dan landscape
+  1920×1080 (laptop/16:9), keduanya pas 1 viewport tanpa scroll.
 
 ## Tech Stack
 
@@ -60,6 +66,7 @@ URL kiosk (token default dev):
 ```
 http://localhost:3000/tv/DD.06?token=dev-token-dd06   # Pria + Difabel
 http://localhost:3000/tv/DD.07?token=dev-token-dd07   # Wanita + Nursery
+http://localhost:3000/tv/DD.08?token=dev-token-dd08   # Gabungan (persis referensi)
 http://localhost:3000/preview                          # mock statis (loop visual)
 ```
 
