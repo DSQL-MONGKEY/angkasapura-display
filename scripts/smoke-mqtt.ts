@@ -121,47 +121,56 @@ async function main() {
   const probe = await probePromise;
   check("ACL: tv publish denied (no delivery)", probe === null);
 
-  // 5. pipeline — HTTP ingest → worker → DB → retained snapshot update
-  const ingestRes = await fetch(`${APP}/api/ingest/telemetry`, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      "x-ingest-token": INGEST_TOKEN,
-    },
-    body: JSON.stringify({
-      deviceId: "SN-A1",
-      stalls: [{ id: "C1", occupied: true }],
-    }),
-  });
+  // 5. pipeline — HTTP ingest → worker → DB → retained snapshot update.
+  // Robust against background republishes (staleness sweeps): establish a
+  // known-free baseline first, then occupy it and collect all messages in the
+  // window, asserting one of them carries available === 0.
+  const ingest = async (occupied: boolean) =>
+    fetch(`${APP}/api/ingest/telemetry`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-ingest-token": INGEST_TOKEN,
+      },
+      body: JSON.stringify({
+        deviceId: "SN-A1",
+        stalls: [{ id: "C1", occupied }],
+      }),
+    });
+
+  const collect = (
+    client: MqttClient,
+    topic: string,
+    timeoutMs: number,
+  ): Promise<string[]> =>
+    new Promise((resolve) => {
+      const acc: string[] = [];
+      const timer = setTimeout(() => {
+        client.removeListener("message", handler);
+        resolve(acc);
+      }, timeoutMs);
+      const handler = (t: string, payload: Buffer) => {
+        if (t === topic) acc.push(payload.toString());
+      };
+      client.on("message", handler);
+    });
+
+  await ingest(false); // establish free baseline (1/1)
+  await collect(tv, "angkasapura/v1/display/DD.06", 1500);
+
+  const ingestRes = await ingest(true);
   const ingestJson = (await ingestRes.json()) as { ok?: boolean };
   check("http ingest accepted", ingestJson.ok === true);
 
-  const updatePromise = nextMessage(
-    tv,
-    "angkasapura/v1/display/DD.06",
-    6000,
-  ).then((payload) => {
-    if (!payload) return null;
-    const snap = JSON.parse(payload) as {
-      mainB?: { available?: number };
-    };
-    return snap.mainB?.available === 0 ? payload : null;
+  const messages = await collect(tv, "angkasapura/v1/display/DD.06", 7000);
+  const sawZero = messages.some((payload) => {
+    const snap = JSON.parse(payload) as { mainB?: { available?: number } };
+    return snap.mainB?.available === 0;
   });
-  const updated = await updatePromise;
-  check("worker published updated snapshot via MQTT", updated !== null);
+  check("worker published updated snapshot via MQTT", sawZero);
 
   // restore: difabel free again
-  await fetch(`${APP}/api/ingest/telemetry`, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      "x-ingest-token": INGEST_TOKEN,
-    },
-    body: JSON.stringify({
-      deviceId: "SN-A1",
-      stalls: [{ id: "C1", occupied: false }],
-    }),
-  });
+  await ingest(false);
 
   iot.end(true);
   tv.end(true);
