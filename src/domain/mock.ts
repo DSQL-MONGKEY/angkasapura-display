@@ -1,8 +1,8 @@
 import type { DisplaySnapshot } from "./snapshot";
 
 /**
- * Mock snapshot matching the reference signage numbers — used by /preview
- * for the visual fidelity loop before the database is populated.
+ * Mock snapshot — pixel-reference for the fidelity loop, mirroring the
+ * approved signage reference exactly (combined board, reference numbers).
  */
 export const mockDisplaySnapshot: DisplaySnapshot = {
   code: "DD.06",
@@ -29,15 +29,24 @@ export const mockDisplaySnapshot: DisplaySnapshot = {
     updatedAt: "2026-01-01T00:00:00.000Z",
   },
   mainB: {
-    kind: "ACCESSIBLE",
-    nameId: "Toilet Difabel",
-    nameEn: "Accessible Restroom",
-    available: 1,
-    total: 1,
+    kind: "FEMALE",
+    nameId: "Toilet Wanita",
+    nameEn: "Female Restroom",
+    available: 9,
+    total: 12,
     status: "ok",
     updatedAt: "2026-01-01T00:00:00.000Z",
   },
   facilities: [
+    {
+      kind: "ACCESSIBLE",
+      nameId: "Toilet Difabel",
+      nameEn: "Accessible Restroom",
+      available: 1,
+      total: 1,
+      status: "ok",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    },
     {
       kind: "FAMILY",
       nameId: "Toilet Keluarga",
