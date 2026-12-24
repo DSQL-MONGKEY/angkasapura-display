@@ -192,7 +192,7 @@ export function NearestCard({
   );
 }
 
-function StatusDot({ mode }: { mode: ConnectionMode }) {
+export function StatusDot({ mode }: { mode: ConnectionMode }) {
   const color =
     mode === "live"
       ? "#4ade80"

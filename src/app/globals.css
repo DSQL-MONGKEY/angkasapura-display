@@ -70,14 +70,15 @@ body {
   }
 }
 
-/* Roaming bright spots — position driven from React, transition glides. */
+/* Roaming bright spots — pure CSS waypoints (transform-only, composited).
+ * A and B follow different paths/phases so the two glows never sync. */
 .kiosk-spot {
   position: fixed;
+  top: 18%;
+  left: 14%;
   z-index: 0;
   width: 68vmax;
   height: 68vmax;
-  margin-left: -34vmax;
-  margin-top: -34vmax;
   border-radius: 50%;
   pointer-events: none;
   background: radial-gradient(
@@ -88,20 +89,58 @@ body {
   );
   filter: blur(18px);
   mix-blend-mode: screen;
-  transition:
-    left 4.5s cubic-bezier(0.45, 0.05, 0.55, 0.95),
-    top 4.5s cubic-bezier(0.45, 0.05, 0.55, 0.95);
-  animation: spot-pulse 5.5s ease-in-out infinite alternate;
-  will-change: left, top, opacity;
+  animation:
+    spot-roam-a 26s ease-in-out infinite alternate,
+    spot-pulse 5.5s ease-in-out infinite alternate;
+  will-change: transform, opacity;
 }
 .kiosk-spot-b {
+  top: 62%;
+  left: 70%;
   width: 52vmax;
   height: 52vmax;
-  margin-left: -26vmax;
-  margin-top: -26vmax;
-  transition-duration: 6s;
-  animation-duration: 7s;
-  animation-delay: -2.5s;
+  animation:
+    spot-roam-b 21s ease-in-out infinite alternate,
+    spot-pulse 7s ease-in-out infinite alternate;
+  animation-delay: 0s, -2.5s;
+}
+
+@keyframes spot-roam-a {
+  0% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0.55;
+  }
+  30% {
+    transform: translate3d(38vw, 26vh, 0);
+    opacity: 0.95;
+  }
+  60% {
+    transform: translate3d(64vw, 8vh, 0);
+    opacity: 0.6;
+  }
+  100% {
+    transform: translate3d(30vw, 58vh, 0);
+    opacity: 0.9;
+  }
+}
+
+@keyframes spot-roam-b {
+  0% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0.5;
+  }
+  35% {
+    transform: translate3d(-34vw, -26vh, 0);
+    opacity: 0.9;
+  }
+  70% {
+    transform: translate3d(-14vw, -52vh, 0);
+    opacity: 0.55;
+  }
+  100% {
+    transform: translate3d(-42vw, -18vh, 0);
+    opacity: 0.9;
+  }
 }
 
 @keyframes spot-pulse {

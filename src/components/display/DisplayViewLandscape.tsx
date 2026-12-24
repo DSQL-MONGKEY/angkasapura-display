@@ -4,6 +4,7 @@ import {
   FacilityCard,
   MainZoneCard,
   NearestCard,
+  StatusDot,
 } from "@/components/display/DisplayView";
 import type { DisplaySnapshot } from "@/domain/snapshot";
 import type { ConnectionMode } from "@/hooks/useDisplaySnapshot";
@@ -85,6 +86,7 @@ export function DisplayViewLandscape({
       </div>
 
       <footer className="footer landscape-footer">{snapshot.code}</footer>
+      <StatusDot mode={connection} />
     </div>
   );
 }

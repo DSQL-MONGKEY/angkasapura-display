@@ -3,6 +3,8 @@
  * white-on-transparent PNGs (ported from the toilet-board reference repo, no
  * redrawing). Resolutions are large enough to stay crisp at 8K.
  */
+/* eslint-disable @next/next/no-img-element -- pictograms: plain <img> is
+ * intentional (kiosk, no optimization pipeline needed) */
 import familyPng from "@/assets/icons/family.png";
 import manPng from "@/assets/icons/man.png";
 import nurseryPng from "@/assets/icons/nursery.png";
@@ -18,27 +20,23 @@ import type { FacilityKind } from "@/domain/snapshot";
 
 export type IconProps = { className?: string };
 
-const Pic =
-  (src: string) =>
-  ({ className }: IconProps) =>
-    (
-      <img
-        src={src}
-        alt=""
-        draggable={false}
-        className={className}
-      />
-    );
+const Pic = (src: string, name: string) => {
+  const Component = ({ className }: IconProps) => (
+    <img src={src} alt="" draggable={false} className={className} />
+  );
+  Component.displayName = name;
+  return Component;
+};
 
-export const MaleIcon = Pic(manPng.src);
-export const FemaleIcon = Pic(womanPng.src);
-export const UrinalIcon = Pic(urinalPng.src);
-export const WheelchairIcon = Pic(wheelchairPng.src);
-export const FamilyIcon = Pic(familyPng.src);
-export const NurseryIcon = Pic(nurseryPng.src);
-export const StatWomanIcon = Pic(statWomanPng.src);
-export const StatManIcon = Pic(statManPng.src);
-export const StatWheelchairIcon = Pic(statWcPng.src);
+export const MaleIcon = Pic(manPng.src, "MaleIcon");
+export const FemaleIcon = Pic(womanPng.src, "FemaleIcon");
+export const UrinalIcon = Pic(urinalPng.src, "UrinalIcon");
+export const WheelchairIcon = Pic(wheelchairPng.src, "WheelchairIcon");
+export const FamilyIcon = Pic(familyPng.src, "FamilyIcon");
+export const NurseryIcon = Pic(nurseryPng.src, "NurseryIcon");
+export const StatWomanIcon = Pic(statWomanPng.src, "StatWomanIcon");
+export const StatManIcon = Pic(statManPng.src, "StatManIcon");
+export const StatWheelchairIcon = Pic(statWcPng.src, "StatWheelchairIcon");
 
 export function ArrowRightIcon({ className }: IconProps) {
   return <img src={arrowRightPng.src} alt="" draggable={false} className={className} />;
