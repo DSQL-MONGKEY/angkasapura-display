@@ -10,7 +10,7 @@ module.exports = {
       cwd: "/opt/angkasapura-display",
       env: {
         NODE_ENV: "production",
-        PORT: "3000",
+        PORT: "3001",
       },
       max_restarts: 20,
       restart_delay: 3000,
