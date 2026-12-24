@@ -1,0 +1,140 @@
+/**
+ * Traces the signage reference background into pure CSS gradients.
+ *
+ * Pipeline: PNG -> BMP (sips) -> sample background-only strips (edges +
+ * inter-card gaps; card/text pixels filtered by luminance+hue) -> emit CSS:
+ *   - vertical linear-gradient from the LEFT column (silver → teal → dark)
+ *   - horizontal darkening overlay from the RIGHT column (steel/navy)
+ * CSS gradients are vector-crisp at any resolution (8K included) and render
+ * without seams or banding.
+ *
+ * Output: src/app/bg-generated.css (imported by globals.css)
+ */
+import { execSync } from "node:child_process";
+import { readFileSync, writeFileSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+const SRC = "docs/reference/signage-reference-v2.png";
+const OUT = "src/app/bg-generated.css";
+
+// --- decode PNG via BMP (sips), parse 24bpp bottom-up BGR ---
+const tmp = mkdtempSync(path.join(tmpdir(), "trace-"));
+const bmp = path.join(tmp, "ref.bmp");
+execSync(`sips -s format bmp "${SRC}" --out "${bmp}" >/dev/null`);
+const buf = readFileSync(bmp);
+const dataOffset = buf.readUInt32LE(10);
+const width = buf.readInt32LE(18);
+const height = Math.abs(buf.readInt32LE(22));
+const bpp = buf.readUInt16LE(28);
+if (bpp !== 24) throw new Error(`expected 24bpp, got ${bpp}`);
+const rowSize = Math.ceil((width * 3) / 4) * 4;
+
+function pixel(x: number, y: number): [number, number, number] {
+  const off = dataOffset + (height - 1 - y) * rowSize + x * 3;
+  return [buf[off + 2], buf[off + 1], buf[off]]; // RGB from BGR
+}
+
+// background-only sampling strips (fractions of the 720×1280 poster)
+const strips: Array<{ x0: number; x1: number; y0: number; y1: number }> = [
+  { x0: 0.008, x1: 0.05, y0: 0, y1: 1 }, // left edge
+  { x0: 0.95, x1: 0.992, y0: 0, y1: 1 }, // right edge
+  { x0: 0.05, x1: 0.95, y0: 0.155, y1: 0.215 }, // gap: header → main cards
+  { x0: 0.05, x1: 0.95, y0: 0.395, y1: 0.425 }, // gap: main cards → heading
+  { x0: 0.05, x1: 0.95, y0: 0.485, y1: 0.505 }, // gap: heading → facilities
+  { x0: 0.05, x1: 0.95, y0: 0.655, y1: 0.685 }, // gap: facilities → heading
+  { x0: 0.05, x1: 0.95, y0: 0.735, y1: 0.755 }, // gap: heading → nearest
+  { x0: 0.05, x1: 0.95, y0: 0.88, y1: 0.97 }, // footer area
+  { x0: 0.482, x1: 0.53, y0: 0.21, y1: 0.39 }, // vertical gap between main cards
+];
+
+// keep true background pixels: not white text, not amber numbers
+function isBackground(r: number, g: number, b: number): boolean {
+  const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+  return lum < 232 && !(r > 190 && g > 140 && b < 130);
+}
+
+const samples: Array<{ x: number; y: number; r: number; g: number; b: number }> = [];
+for (const s of strips) {
+  const x0 = Math.round(s.x0 * width);
+  const x1 = Math.round(s.x1 * width);
+  const y0 = Math.round(s.y0 * height);
+  const y1 = Math.round(s.y1 * height);
+  for (let y = y0; y <= y1; y += 20) {
+    for (let x = x0; x <= x1; x += 30) {
+      let r = 0, g = 0, b = 0, n = 0;
+      for (let dy = -2; dy <= 2; dy += 2) {
+        for (let dx = -2; dx <= 2; dx += 2) {
+          const [pr, pg, pb] = pixel(
+            Math.min(width - 1, Math.max(0, x + dx)),
+            Math.min(height - 1, Math.max(0, y + dy)),
+          );
+          if (isBackground(pr, pg, pb)) {
+            r += pr; g += pg; b += pb; n += 1;
+          }
+        }
+      }
+      if (n > 0) samples.push({ x, y, r: r / n, g: g / n, b: b / n });
+    }
+  }
+}
+console.log(`samples: ${samples.length}`);
+
+/** Column samples → averaged vertical stops (bucket by y, ~12 stops). */
+function columnStops(
+  xFrac: number,
+  tol: number,
+  fallbackR?: number,
+): string {
+  const col = samples
+    .filter((s) => Math.abs(s.x / width - xFrac) < tol)
+    .sort((a, b) => a.y - b.y);
+  const BUCKETS = 14;
+  const out: string[] = [];
+  for (let i = 0; i < BUCKETS; i++) {
+    const y0 = (i / BUCKETS) * height;
+    const y1 = ((i + 1) / BUCKETS) * height;
+    const inBucket = col.filter((s) => s.y >= y0 && s.y < y1);
+    let r: number, g: number, b: number;
+    if (inBucket.length > 0) {
+      r = inBucket.reduce((a, s) => a + s.r, 0) / inBucket.length;
+      g = inBucket.reduce((a, s) => a + s.g, 0) / inBucket.length;
+      b = inBucket.reduce((a, s) => a + s.b, 0) / inBucket.length;
+    } else if (out.length > 0) {
+      // carry previous bucket color (no samples in this band)
+      [r, g, b] = out[out.length - 1].match(/\d+/g)!.map(Number);
+    } else {
+      r = fallbackR ?? 40; g = 60; b = 74;
+    }
+    out.push(
+      `rgb(${r.toFixed(0)},${g.toFixed(0)},${b.toFixed(0)}) ${(i / BUCKETS * 100).toFixed(1)}%`,
+    );
+  }
+  return out.join(", ");
+}
+
+// Right column → average dark steel color for the horizontal overlay
+const rightCol = samples.filter((s) => s.x / width > 0.94);
+const rAvg = rightCol.reduce((a, s) => a + s.r, 0) / rightCol.length;
+const gAvg = rightCol.reduce((a, s) => a + s.g, 0) / rightCol.length;
+const bAvg = rightCol.reduce((a, s) => a + s.b, 0) / rightCol.length;
+
+const css = `/* GENERATED by scripts/trace-background.ts — do not edit by hand.
+ * Sampled from docs/reference/signage-reference-v2.png (720×1280).
+ * Vector-crisp CSS gradients (8K-safe). */
+.kiosk-root {
+  background:
+    /* right-side steel/navy darkening */
+    linear-gradient(
+      90deg,
+      rgba(${rAvg.toFixed(0)},${gAvg.toFixed(0)},${bAvg.toFixed(0)},0) 50%,
+      rgba(${rAvg.toFixed(0)},${gAvg.toFixed(0)},${bAvg.toFixed(0)},0.55) 80%,
+      rgba(${rAvg.toFixed(0)},${gAvg.toFixed(0)},${bAvg.toFixed(0)},0.9) 100%
+    ),
+    /* left column: silver top → teal mid → navy bottom */
+    linear-gradient(180deg, ${columnStops(0.03, 0.05)});
+  background-color: var(--c-bg-0);
+}
+`;
+writeFileSync(OUT, css);
+console.log(`wrote ${OUT} (right avg: ${rAvg.toFixed(0)},${gAvg.toFixed(0)},${bAvg.toFixed(0)})`);

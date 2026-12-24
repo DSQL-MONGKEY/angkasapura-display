@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./bg-generated.css";
 
 /*
  * ANGKASAPURA DISPLAY — design tokens
@@ -56,30 +57,23 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* Full-screen kiosk background (covers letterboxing at any viewport).
- * Moving gradient: two oversized composited layers animated via transform
- * only (no repaint) — visible motion, 60fps-safe on Android TV WebView GPUs. */
+/* Full-screen kiosk background: gradient stops are GENERATED from the
+ * reference PNG by scripts/trace-background.ts (see src/app/bg-generated.css).
+ * Vector-crisp CSS gradients — 8K-safe. Overlays below animate. */
 .kiosk-root {
   position: fixed;
   inset: 0;
   overflow: hidden;
-  background-color: var(--c-bg-0);
 }
 
 .kiosk-gradient {
   position: absolute;
   inset: -24%;
+  /* Moving light/shadow only — the base gradient now comes from the traced
+   * reference SVG below, so this layer must stay semi-transparent. */
   background:
-    radial-gradient(52% 44% at 66% 42%, rgba(64, 199, 226, 0.48), transparent 65%),
-    radial-gradient(40% 34% at 22% 26%, rgba(23, 90, 112, 0.9), transparent 70%),
-    linear-gradient(
-      155deg,
-      var(--c-bg-0) 0%,
-      #0d4356 28%,
-      var(--c-bg-2) 54%,
-      #127a95 74%,
-      var(--c-bg-3) 100%
-    );
+    radial-gradient(52% 44% at 66% 42%, rgba(64, 199, 226, 0.16), transparent 65%),
+    radial-gradient(40% 34% at 22% 26%, rgba(9, 40, 52, 0.22), transparent 70%);
   animation: kiosk-gradient-move 48s ease-in-out infinite alternate;
   will-change: transform;
   pointer-events: none;
@@ -89,8 +83,8 @@ body {
   position: absolute;
   inset: -20%;
   background:
-    radial-gradient(38% 30% at 78% 30%, rgba(199, 238, 247, 0.2), transparent 65%),
-    radial-gradient(30% 26% at 30% 78%, rgba(9, 44, 58, 0.55), transparent 70%);
+    radial-gradient(38% 30% at 78% 30%, rgba(199, 238, 247, 0.16), transparent 65%),
+    radial-gradient(30% 26% at 30% 78%, rgba(9, 44, 58, 0.32), transparent 70%);
   /* "Breathing" — slow inhale/exhale pulse of the accent highlights
    * (scale + opacity, composited transform only — no repaint). */
   animation: kiosk-gradient-breathe 24s ease-in-out infinite;
