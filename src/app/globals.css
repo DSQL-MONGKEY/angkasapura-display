@@ -1,26 +1,146 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+/*
+ * ANGKASAPURA DISPLAY — design tokens
+ * Reverse-engineered from the reference signage (portrait 1080×1920 canvas).
+ * Glass effects are emulated with gradients + borders (no backdrop-filter)
+ * because Android TV WebView GPUs are weak — visual parity at 60fps.
+ */
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-poppins), "Poppins", ui-sans-serif, system-ui, sans-serif;
+  --color-amber-signal: #f5b41f;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+:root {
+  --c-bg-0: #0a2a3a;
+  --c-bg-1: #0f5468;
+  --c-bg-2: #1a8fae;
+  --c-bg-3: #0d4053;
+  --c-amber: #f5b41f;
+  --c-text-dim: rgba(255, 255, 255, 0.88);
+  --card-border: rgba(255, 255, 255, 0.35);
+  --card-border-soft: rgba(255, 255, 255, 0.28);
+  --glass-grad: linear-gradient(
+    155deg,
+    rgba(255, 255, 255, 0.3) 0%,
+    rgba(255, 255, 255, 0.13) 45%,
+    rgba(190, 226, 238, 0.07) 100%
+  );
+  --glass-grad-soft: linear-gradient(
+    155deg,
+    rgba(255, 255, 255, 0.22) 0%,
+    rgba(255, 255, 255, 0.1) 50%,
+    rgba(190, 226, 238, 0.05) 100%
+  );
+  --r-lg: 28px;
+  --r-md: 24px;
+}
+
+@utility text-amber {
+  color: var(--c-amber);
+}
+
+html,
+body {
+  height: 100%;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: var(--c-bg-0);
+  color: #ffffff;
+  font-family: var(--font-sans);
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Full-screen kiosk background (covers letterboxing at any viewport). */
+.kiosk-root {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(70% 45% at 72% 58%, rgba(64, 199, 226, 0.42), transparent 62%),
+    radial-gradient(55% 35% at 96% 30%, rgba(199, 238, 247, 0.16), transparent 60%),
+    linear-gradient(
+      155deg,
+      var(--c-bg-0) 0%,
+      #0d4356 26%,
+      var(--c-bg-2) 52%,
+      #127a95 74%,
+      var(--c-bg-3) 100%
+    );
+}
+
+/*
+ * Ultra-subtle 60s drift layer — burn-in mitigation for 24/7 signage.
+ * Nearly invisible by design; respect reduced-motion anyway.
+ */
+.kiosk-drift {
+  position: absolute;
+  inset: -12%;
+  background:
+    radial-gradient(55% 38% at 68% 32%, rgba(255, 255, 255, 0.1), transparent 70%),
+    radial-gradient(40% 30% at 30% 70%, rgba(10, 30, 42, 0.35), transparent 75%);
+  animation: kiosk-drift 60s ease-in-out infinite alternate;
+  will-change: transform;
+  pointer-events: none;
+}
+
+@keyframes kiosk-drift {
+  from {
+    transform: translate3d(-1.5%, -1%, 0) scale(1);
+  }
+  to {
+    transform: translate3d(1.5%, 1%, 0) scale(1.05);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kiosk-drift {
+    animation: none;
+  }
+}
+
+/* Fixed-size design canvas, scaled to the viewport by KioskStage. */
+.kiosk-canvas {
+  position: relative;
+  width: 1080px;
+  height: 1920px;
+  flex: none;
+  transform-origin: center center;
+}
+
+.glass {
+  background: var(--glass-grad);
+  border: 1.5px solid var(--card-border);
+  border-radius: var(--r-lg);
+  box-shadow:
+    0 18px 40px rgba(2, 24, 34, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.glass-soft {
+  background: var(--glass-grad-soft);
+  border: 1.5px solid var(--card-border-soft);
+  border-radius: var(--r-lg);
+  box-shadow:
+    0 14px 30px rgba(2, 24, 34, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+@keyframes pulse-in {
+  0% {
+    transform: scale(1.16);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.animate-pulse-in {
+  animation: pulse-in 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  transform-origin: center;
 }

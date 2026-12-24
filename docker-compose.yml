@@ -1,0 +1,97 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-asdp}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-asdp_dev_pw}
+      POSTGRES_DB: ${POSTGRES_DB:-angkasapura_display}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      # DB stays local to the host — app/worker use the compose network.
+      # Host port 15432 avoids clashing with a local Homebrew postgres on 5432.
+      - "127.0.0.1:15432:5432"
+    healthcheck:
+      test:
+        ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-asdp} -d ${POSTGRES_DB:-angkasapura_display}"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  emqx:
+    image: emqx/emqx:5.8
+    restart: unless-stopped
+    ports:
+      - "1883:1883" # devices (LAN)
+      - "8083:8083" # kiosk WebSocket (LAN)
+      - "127.0.0.1:18083:18083" # dashboard (host only)
+    volumes:
+      - ./deploy/emqx/emqx.conf:/opt/emqx/etc/emqx.conf:ro
+      - ./deploy/emqx/acl.conf:/opt/emqx/etc/acl.conf:ro
+      - ./deploy/emqx/auth-bootstrap.csv:/opt/emqx/etc/auth-bootstrap.csv:ro
+      - emqx-data:/opt/emqx/data
+      - emqx-log:/opt/emqx/log
+    healthcheck:
+      test: ["CMD", "emqx", "ctl", "status"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+
+  app:
+    image: angkasapura-display:local
+    build: .
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      emqx:
+        condition: service_started
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-asdp}:${POSTGRES_PASSWORD:-asdp_dev_pw}@postgres:5432/${POSTGRES_DB:-angkasapura_display}?schema=public
+      MQTT_TV_USERNAME: ${MQTT_TV_USERNAME:-tv}
+      MQTT_TV_PASSWORD: ${MQTT_TV_PASSWORD:-tv_dev_pw}
+      INGEST_HTTP_TOKEN: ${INGEST_HTTP_TOKEN:-}
+      ZONE_STALE_MS: ${ZONE_STALE_MS:-300000}
+      NODE_ENV: production
+    ports:
+      - "3000:3000"
+    command: sh -c "bunx prisma migrate deploy && bun run start"
+
+  worker:
+    image: angkasapura-display:local
+    build: .
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      emqx:
+        condition: service_started
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-asdp}:${POSTGRES_PASSWORD:-asdp_dev_pw}@postgres:5432/${POSTGRES_DB:-angkasapura_display}?schema=public
+      MQTT_INGEST_URL: mqtt://emqx:1883
+      MQTT_INGEST_USERNAME: ${MQTT_INGEST_USERNAME:-svc-ingest}
+      MQTT_INGEST_PASSWORD: ${MQTT_INGEST_PASSWORD:-ingest_dev_pw}
+      ZONE_STALE_MS: ${ZONE_STALE_MS:-300000}
+      TELEMETRY_RETENTION_DAYS: ${TELEMETRY_RETENTION_DAYS:-7}
+      NODE_ENV: production
+    command: bun worker/ingest.ts
+
+  simulator:
+    image: angkasapura-display:local
+    build: .
+    profiles: ["sim"]
+    depends_on:
+      emqx:
+        condition: service_started
+    environment:
+      MQTT_IOT_USERNAME: ${MQTT_IOT_USERNAME:-iot}
+      MQTT_IOT_PASSWORD: ${MQTT_IOT_PASSWORD:-iot_dev_pw}
+      SIM_AIRPORT: ${SIM_AIRPORT:-SHIA}
+      SIM_INTERVAL_MS: ${SIM_INTERVAL_MS:-4000}
+    command: bun scripts/simulator.ts
+
+volumes:
+  pgdata:
+  emqx-data:
+  emqx-log:

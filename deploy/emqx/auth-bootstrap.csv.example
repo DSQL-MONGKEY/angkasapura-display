@@ -1,0 +1,4 @@
+user_id,password,is_superuser
+svc-ingest,CHANGE_ME_INGEST,true
+iot,CHANGE_ME_IOT,false
+tv,CHANGE_ME_TV,false
