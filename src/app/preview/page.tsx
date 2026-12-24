@@ -1,16 +1,11 @@
-import { DisplayView } from "@/components/display/DisplayView";
-import { KioskStage } from "@/components/display/KioskStage";
+import { DisplayStage } from "@/components/display/DisplayStage";
 import { mockDisplaySnapshot } from "@/domain/mock";
 
 /**
  * Dev-only visual fidelity loop page — renders the mock snapshot (no DB,
- * no MQTT) at the exact 1080×1920 kiosk canvas. Compare screenshots
+ * no MQTT) on the orientation-appropriate kiosk canvas. Compare screenshots
  * against docs/reference/signage-reference.png and iterate.
  */
 export default function PreviewPage() {
-  return (
-    <KioskStage>
-      <DisplayView snapshot={mockDisplaySnapshot} connection="live" />
-    </KioskStage>
-  );
+  return <DisplayStage snapshot={mockDisplaySnapshot} connection="live" />;
 }

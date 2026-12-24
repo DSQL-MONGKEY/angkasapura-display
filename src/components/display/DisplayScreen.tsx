@@ -1,7 +1,6 @@
 "use client";
 
-import { DisplayView } from "@/components/display/DisplayView";
-import { KioskStage } from "@/components/display/KioskStage";
+import { DisplayStage } from "@/components/display/DisplayStage";
 import type { DisplaySnapshot } from "@/domain/snapshot";
 import { useDisplaySnapshot } from "@/hooks/useDisplaySnapshot";
 
@@ -29,9 +28,5 @@ export function DisplayScreen({
     mqttWsUrl,
   });
 
-  return (
-    <KioskStage>
-      <DisplayView snapshot={snapshot} connection={connection} />
-    </KioskStage>
-  );
+  return <DisplayStage snapshot={snapshot} connection={connection} />;
 }

@@ -104,13 +104,30 @@ body {
   }
 }
 
-/* Fixed-size design canvas, scaled to the viewport by KioskStage. */
+/* Fixed-size design canvas, scaled to the viewport by KioskStage.
+ * Positioned from center via translate so oversized layout boxes stay centered. */
 .kiosk-canvas {
-  position: relative;
-  width: 1080px;
-  height: 1920px;
-  flex: none;
+  position: absolute;
+  left: 50%;
+  top: 50%;
   transform-origin: center center;
+}
+
+/* Dual-orientation kiosk: the portrait canvas (1080×1920) renders on
+ * portrait viewports (the 55" TV); the landscape canvas (1920×1080) renders
+ * on landscape viewports (laptops / landscape signage). Exactly one is
+ * mounted-visible at a time — both always fit a single viewport. */
+.orientation-landscape {
+  display: none;
+}
+
+@media (orientation: landscape) {
+  .orientation-portrait {
+    display: none;
+  }
+  .orientation-landscape {
+    display: block;
+  }
 }
 
 .glass {
