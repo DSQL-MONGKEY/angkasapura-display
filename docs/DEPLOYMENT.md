@@ -28,8 +28,10 @@ sudo -u postgres createdb -O asdp angkasapura_display
 
 ```bash
 cd /opt/angkasapura-display
-git pull
-bun install
+git stash push -m vm-local && git pull && git stash drop   # buang churn lokal dulu
+bun install                      # JANGAN --frozen-lockfile di VM: bun.lock bisa
+git checkout -- bun.lock         # berubah karena resolusi platform linux —
+                                 # restore lock kanonik agar pull berikutnya mulus
 bun run db:generate
 bun run build
 bun run db:deploy    # prisma migrate deploy
