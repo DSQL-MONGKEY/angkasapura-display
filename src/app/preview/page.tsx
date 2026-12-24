@@ -1,11 +1,19 @@
-import { DisplayStage } from "@/components/display/DisplayStage";
+import { KioskStage } from "@/components/display/KioskStage";
+import { BoardContent } from "@/components/display/DisplayView";
 import { mockDisplaySnapshot } from "@/domain/mock";
 
-/**
- * Dev-only visual fidelity loop page — renders the mock snapshot (no DB,
- * no MQTT) on the orientation-appropriate kiosk canvas. Compare screenshots
- * against docs/reference/signage-reference.png and iterate.
- */
+/** Dev-only fidelity loop — the reference board with mock reference numbers,
+ * inside the full kiosk atmosphere. */
+export const instant = false;
+
 export default function PreviewPage() {
-  return <DisplayStage snapshot={mockDisplaySnapshot} connection="live" />;
+  return (
+    <KioskStage width={720} height={1280}>
+      <BoardContent
+        snapshot={mockDisplaySnapshot}
+        connection="live"
+        className="board"
+      />
+    </KioskStage>
+  );
 }

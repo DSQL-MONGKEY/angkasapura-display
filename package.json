@@ -10,7 +10,6 @@
     "typecheck": "tsc --noEmit",
     "worker": "bun worker/ingest.ts",
     "sim": "bun scripts/simulator.ts",
-    "fonts": "bun scripts/fetch-fonts.ts",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",

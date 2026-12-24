@@ -225,7 +225,7 @@ async function main() {
       name: "Soekarno-Hatta International Airport",
       shortName: "Soekarno-Hatta",
       subtitle: "International Airport",
-      tagline: "your gateway Airports",
+      tagline: "Serving Excellence",
     },
   });
   console.log(`Airport ${airport.code} created`);

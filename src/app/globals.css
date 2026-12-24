@@ -1,45 +1,20 @@
 @import "tailwindcss";
-@import "./bg-generated.css";
 
 /*
- * ANGKASAPURA DISPLAY — design tokens
- * Reverse-engineered from the reference signage (portrait 1080×1920 canvas).
- * Glass effects are emulated with gradients + borders (no backdrop-filter)
- * because Android TV WebView GPUs are weak — visual parity at 60fps.
+ * ANGKASAPURA DISPLAY — design ported 1:1 from the toilet-board reference
+ * repo (720×1280 board, Inter, steel-blue atmosphere, breathing halo +
+ * roaming light spots, glass cards, PNG pictograms cropped from the
+ * original reference image).
  */
 
 @theme inline {
-  --font-sans: var(--font-poppins), "Poppins", ui-sans-serif, system-ui, sans-serif;
-  --color-amber-signal: #f5b41f;
+  --font-sans: var(--font-inter), "Inter", "Segoe UI", system-ui, sans-serif;
 }
 
 :root {
-  --c-bg-0: #0a2a3a;
-  --c-bg-1: #0f5468;
-  --c-bg-2: #1a8fae;
-  --c-bg-3: #0d4053;
-  --c-amber: #f5b41f;
-  --c-text-dim: rgba(255, 255, 255, 0.88);
-  --card-border: rgba(255, 255, 255, 0.35);
-  --card-border-soft: rgba(255, 255, 255, 0.28);
-  --glass-grad: linear-gradient(
-    155deg,
-    rgba(255, 255, 255, 0.3) 0%,
-    rgba(255, 255, 255, 0.13) 45%,
-    rgba(190, 226, 238, 0.07) 100%
-  );
-  --glass-grad-soft: linear-gradient(
-    155deg,
-    rgba(255, 255, 255, 0.22) 0%,
-    rgba(255, 255, 255, 0.1) 50%,
-    rgba(190, 226, 238, 0.05) 100%
-  );
-  --r-lg: 28px;
-  --r-md: 24px;
-}
-
-@utility text-amber {
-  color: var(--c-amber);
+  --text: #ffffff;
+  --muted: rgba(255, 255, 255, 0.82);
+  --amber: #e8a33d;
 }
 
 html,
@@ -48,8 +23,7 @@ body {
 }
 
 body {
-  background-color: var(--c-bg-0);
-  color: #ffffff;
+  color: var(--text);
   font-family: var(--font-sans);
   overscroll-behavior: none;
   -webkit-user-select: none;
@@ -57,69 +31,95 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* Full-screen kiosk background: gradient stops are GENERATED from the
- * reference PNG by scripts/trace-background.ts (see src/app/bg-generated.css).
- * Vector-crisp CSS gradients — 8K-safe. Overlays below animate. */
+/* Full-screen kiosk background + atmosphere (covers letterboxing). */
 .kiosk-root {
   position: fixed;
   inset: 0;
   overflow: hidden;
+  isolation: isolate;
+  background: linear-gradient(
+    150deg,
+    #9dbfcf 0%,
+    #6d93a8 30%,
+    #47677e 62%,
+    #2b4257 100%
+  );
 }
 
-.kiosk-gradient {
-  position: absolute;
-  inset: -24%;
-  /* Moving light/shadow only — the base gradient now comes from the traced
-   * reference SVG below, so this layer must stay semi-transparent. */
-  background:
-    radial-gradient(52% 44% at 66% 42%, rgba(64, 199, 226, 0.16), transparent 65%),
-    radial-gradient(40% 34% at 22% 26%, rgba(9, 40, 52, 0.22), transparent 70%);
-  animation: kiosk-gradient-move 48s ease-in-out infinite alternate;
-  will-change: transform;
+/* Soft breathing halo over the base gradient */
+.kiosk-breathe {
+  position: fixed;
+  inset: -10%;
+  z-index: 0;
   pointer-events: none;
-}
-
-.kiosk-gradient-accent {
-  position: absolute;
-  inset: -20%;
   background:
-    radial-gradient(38% 30% at 78% 30%, rgba(199, 238, 247, 0.16), transparent 65%),
-    radial-gradient(30% 26% at 30% 78%, rgba(9, 44, 58, 0.32), transparent 70%);
-  /* "Breathing" — slow inhale/exhale pulse of the accent highlights
-   * (scale + opacity, composited transform only — no repaint). */
-  animation: kiosk-gradient-breathe 24s ease-in-out infinite;
+    radial-gradient(120% 90% at 15% 8%, rgba(190, 220, 228, 0.55) 0%, rgba(190, 220, 228, 0) 45%),
+    radial-gradient(120% 100% at 85% 100%, rgba(24, 38, 56, 0.85) 0%, rgba(24, 38, 56, 0) 55%);
+  animation: breathe 7s ease-in-out infinite alternate;
   will-change: transform, opacity;
-  pointer-events: none;
 }
 
-@keyframes kiosk-gradient-move {
+@keyframes breathe {
   0% {
-    transform: translate3d(-3.5%, -2.5%, 0) scale(1) rotate(0deg);
-  }
-  50% {
-    transform: translate3d(0.5%, 1%, 0) scale(1.05) rotate(1.6deg);
-  }
-  100% {
-    transform: translate3d(3.5%, 2.5%, 0) scale(1.1) rotate(3deg);
-  }
-}
-
-@keyframes kiosk-gradient-breathe {
-  0%,
-  100% {
-    transform: translate3d(1.5%, 1%, 0) scale(1) rotate(-1deg);
+    transform: scale(0.94);
     opacity: 0.72;
   }
-  50% {
-    transform: translate3d(-1.5%, -1%, 0) scale(1.09) rotate(1deg);
+  100% {
+    transform: scale(1.06);
     opacity: 1;
   }
 }
 
+/* Roaming bright spots — position driven from React, transition glides. */
+.kiosk-spot {
+  position: fixed;
+  z-index: 0;
+  width: 68vmax;
+  height: 68vmax;
+  margin-left: -34vmax;
+  margin-top: -34vmax;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(
+    closest-side,
+    rgba(225, 246, 252, 0.5) 0%,
+    rgba(200, 235, 245, 0.18) 42%,
+    rgba(200, 235, 245, 0) 72%
+  );
+  filter: blur(18px);
+  mix-blend-mode: screen;
+  transition:
+    left 4.5s cubic-bezier(0.45, 0.05, 0.55, 0.95),
+    top 4.5s cubic-bezier(0.45, 0.05, 0.55, 0.95);
+  animation: spot-pulse 5.5s ease-in-out infinite alternate;
+  will-change: left, top, opacity;
+}
+.kiosk-spot-b {
+  width: 52vmax;
+  height: 52vmax;
+  margin-left: -26vmax;
+  margin-top: -26vmax;
+  transition-duration: 6s;
+  animation-duration: 7s;
+  animation-delay: -2.5s;
+}
+
+@keyframes spot-pulse {
+  0% {
+    opacity: 0.55;
+  }
+  100% {
+    opacity: 0.95;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .kiosk-gradient,
-  .kiosk-gradient-accent {
+  .kiosk-breathe,
+  .kiosk-spot {
     animation: none;
+  }
+  .kiosk-spot {
+    transition: none;
   }
 }
 
@@ -129,19 +129,12 @@ body {
   position: absolute;
   left: 50%;
   top: 50%;
+  z-index: 1;
   transform-origin: center center;
 }
 
-/* Dual-orientation kiosk: the portrait canvas (1080×1920) renders on
- * portrait viewports (the 55" TV); the landscape canvas (1920×1080) renders
- * on landscape viewports (laptops / landscape signage). Exactly one is
- * mounted-visible at a time — both always fit a single viewport. */
-.orientation-landscape {
-  display: none;
-}
-
-/* Compact portrait composition for small viewports (phones) — icons are
- * proportionally larger; the full 1080×1920 TV canvas is skipped. */
+/* Dual/triple-orientation kiosk canvases — exactly one visible at a time. */
+.orientation-landscape,
 .canvas-compact {
   display: none;
 }
@@ -164,22 +157,65 @@ body {
   }
 }
 
-.glass {
-  background: var(--glass-grad);
-  border: 1.5px solid var(--card-border);
-  border-radius: var(--r-lg);
-  box-shadow:
-    0 18px 40px rgba(2, 24, 34, 0.28),
-    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+/* ---------- shared design language (glass, labels, counts) ---------- */
+
+.card-glass {
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0.07) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 20px;
+  box-shadow: 0 12px 30px rgba(15, 30, 45, 0.25);
+  backdrop-filter: blur(6px);
 }
 
-.glass-soft {
-  background: var(--glass-grad-soft);
-  border: 1.5px solid var(--card-border-soft);
-  border-radius: var(--r-lg);
-  box-shadow:
-    0 14px 30px rgba(2, 24, 34, 0.22),
-    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+.label-id {
+  font-weight: 700;
+  font-size: 19px;
+}
+.label-en {
+  font-style: italic;
+  color: var(--muted);
+  font-size: 15px;
+  margin-top: 3px;
+}
+
+.count {
+  font-size: 64px;
+  font-weight: 800;
+  line-height: 0.95;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+}
+.count-small {
+  font-size: 34px;
+}
+.count-zero {
+  color: var(--amber);
+}
+
+.tersedia-id {
+  font-weight: 800;
+  font-size: 15px;
+}
+.tersedia-en {
+  color: var(--muted);
+  font-size: 13px;
+  margin-top: 2px;
+}
+.tersedia-no .tersedia-id {
+  color: var(--amber);
+}
+
+.section-title h2 {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 800;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.25);
+}
+.section-title p {
+  margin: 4px 0 0;
+  font-style: italic;
+  font-size: 19px;
+  color: #dfeef2;
 }
 
 @keyframes pulse-in {
@@ -194,4 +230,590 @@ body {
 .animate-pulse-in {
   animation: pulse-in 0.45s cubic-bezier(0.22, 1, 0.36, 1);
   transform-origin: center;
+}
+
+/* ---------- portrait board (720×1280) — ported verbatim ---------- */
+
+.board {
+  padding: 36px 44px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0;
+}
+
+/* ---------- header ---------- */
+.header {
+  position: relative;
+  display: block;
+}
+.title h1 {
+  margin: 0;
+  font-size: 39px;
+  line-height: 1.15;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: #f2f7f9;
+}
+.subtitle {
+  margin: 10px 0 0;
+  font-style: italic;
+  font-weight: 600;
+  font-size: 21px;
+  color: #eaf3f6;
+}
+/* Brand floats top-right beside the first title line; the second title line
+   runs the full board width underneath it, as in the reference. */
+.brand {
+  position: absolute;
+  right: 0;
+  top: 2px;
+  text-align: center;
+}
+.brand-name {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.brand-sub {
+  margin-top: 6px;
+  font-size: 10px;
+  letter-spacing: 0.22em;
+  text-indent: 0.22em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+/* ---------- terminal row ---------- */
+.terminal-row {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+}
+.terminal-id {
+  font-weight: 800;
+  font-size: 20px;
+}
+.terminal-en {
+  font-style: italic;
+  color: var(--muted);
+  font-size: 16px;
+  margin-top: 2px;
+}
+.terminal-sep {
+  width: 2px;
+  height: 44px;
+  background: rgba(255, 255, 255, 0.55);
+  border-radius: 2px;
+}
+
+/* ---------- main gender cards ---------- */
+.main-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+.main-card {
+  padding: 26px 20px;
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  min-height: 240px;
+}
+.pict {
+  display: block;
+}
+.pict.big {
+  height: 168px;
+  width: auto;
+  flex-shrink: 0;
+}
+.main-info {
+  flex: 1;
+  min-width: 0;
+}
+.main-count {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 12px;
+}
+.urinal-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-top: 1.5px solid rgba(255, 255, 255, 0.45);
+  margin-top: 16px;
+  padding-top: 14px;
+}
+.pict.urinal {
+  height: 26px;
+  width: auto;
+}
+.urinal-label .u-id {
+  font-size: 12px;
+  font-weight: 700;
+}
+.urinal-label .u-en {
+  font-size: 10px;
+  color: var(--muted);
+}
+.urinal-row .count {
+  margin-left: auto;
+}
+.urinal-row .tersedia .tersedia-id {
+  font-size: 12px;
+}
+.urinal-row .tersedia .tersedia-en {
+  font-size: 10px;
+}
+
+/* ---------- other facilities ---------- */
+.fac-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18px;
+  margin-top: 18px;
+}
+.fac-row.grid-cols-2 {
+  grid-template-columns: repeat(2, 1fr);
+}
+.fac-row.grid-cols-1 {
+  grid-template-columns: 1fr;
+}
+.fac-card {
+  padding: 22px 16px 20px;
+  display: flex;
+  flex-direction: column;
+}
+.pict.fac {
+  height: 54px;
+  width: auto;
+  align-self: flex-start;
+}
+.fac-card .label {
+  margin-top: 34px;
+}
+.fac-card .label-id {
+  font-size: 15px;
+}
+.fac-card .label-en {
+  font-size: 12px;
+}
+.fac-bottom {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 20px;
+}
+.fac-bottom .tersedia .tersedia-id {
+  font-size: 11px;
+}
+.fac-bottom .tersedia .tersedia-en {
+  font-size: 10px;
+}
+
+/* ---------- nearest ---------- */
+.near-card {
+  margin-top: 18px;
+  padding: 26px 24px;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+}
+.near-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-shrink: 0;
+}
+.arrow {
+  display: block;
+  height: 40px;
+  width: auto;
+}
+.mins-num {
+  font-size: 40px;
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+}
+.mins-num span {
+  font-size: 22px;
+}
+.mins-en {
+  font-style: italic;
+  color: var(--muted);
+  font-size: 17px;
+  margin-top: 4px;
+  padding-left: 4px;
+}
+.near-sep {
+  width: 2px;
+  align-self: stretch;
+  background: rgba(255, 255, 255, 0.45);
+  border-radius: 2px;
+}
+.near-stats {
+  display: flex;
+  flex: 1;
+  justify-content: space-evenly;
+  gap: 10px;
+}
+.near-stat {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.pict.stat {
+  height: 46px;
+  width: auto;
+  flex-shrink: 0;
+}
+.near-stat .count {
+  font-size: 30px;
+}
+.near-stat .tersedia .tersedia-id {
+  font-size: 11px;
+}
+.near-stat .tersedia .tersedia-en {
+  font-size: 10px;
+}
+
+/* ---------- footer ---------- */
+.footer {
+  text-align: right;
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 15px;
+  letter-spacing: 0.08em;
+}
+/* ---------- footer ---------- */
+.footer {
+  text-align: right;
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 15px;
+  letter-spacing: 0.08em;
+}
+.landscape-footer {
+  position: absolute;
+  right: 64px;
+  bottom: 10px;
+}
+
+/* ---------- landscape overrides (1920×1080) ---------- */
+.view-landscape {
+  padding: 48px 64px 40px;
+}
+.view-landscape .card-glass {
+  border-radius: 24px;
+}
+.view-landscape .title h1 {
+  font-size: 56px;
+}
+.view-landscape .subtitle {
+  font-size: 28px;
+  margin-top: 12px;
+}
+.view-landscape .brand-name {
+  font-size: 34px;
+}
+.view-landscape .brand-sub {
+  font-size: 20px;
+  margin-top: 8px;
+}
+.view-landscape .terminal-id {
+  font-size: 38px;
+}
+.view-landscape .terminal-en {
+  font-size: 30px;
+  margin-top: 4px;
+}
+.view-landscape .terminal-sep {
+  height: 88px;
+}
+.view-landscape .main-row,
+.view-landscape .main-card {
+  gap: 24px;
+}
+.view-landscape .main-card {
+  padding: 26px 28px;
+  flex: 1;
+  min-height: 0;
+  align-items: center;
+}
+.view-landscape .pict.big {
+  height: 172px;
+}
+.view-landscape .label-id {
+  font-size: 30px;
+}
+.view-landscape .label-en {
+  font-size: 24px;
+  margin-top: 5px;
+}
+.view-landscape .count {
+  font-size: 92px;
+}
+.view-landscape .tersedia-id {
+  font-size: 24px;
+}
+.view-landscape .tersedia-en {
+  font-size: 20px;
+  margin-top: 5px;
+}
+.view-landscape .main-count {
+  gap: 22px;
+  margin-top: 14px;
+}
+.view-landscape .urinal-row {
+  margin-top: 16px;
+  padding-top: 12px;
+  gap: 14px;
+  border-top-width: 2px;
+}
+.view-landscape .pict.urinal {
+  height: 32px;
+}
+.view-landscape .urinal-label .u-id {
+  font-size: 20px;
+}
+.view-landscape .urinal-label .u-en {
+  font-size: 16px;
+}
+.view-landscape .urinal-row .tersedia-id {
+  font-size: 16px;
+}
+.view-landscape .urinal-row .tersedia-en {
+  font-size: 13px;
+}
+.view-landscape .section-title h2 {
+  font-size: 42px;
+}
+.view-landscape .section-title p {
+  font-size: 30px;
+  margin-top: 6px;
+}
+.view-landscape .fac-card {
+  padding: 28px 24px 24px;
+}
+.view-landscape .pict.fac {
+  height: 76px;
+}
+.view-landscape .fac-card .label {
+  margin-top: 30px;
+}
+.view-landscape .fac-card .label-id {
+  font-size: 27px;
+}
+.view-landscape .fac-card .label-en {
+  font-size: 21px;
+}
+.view-landscape .fac-bottom {
+  margin-top: 22px;
+  gap: 12px;
+}
+.view-landscape .fac-bottom .count {
+  font-size: 48px;
+}
+.view-landscape .fac-bottom .tersedia-id {
+  font-size: 18px;
+}
+.view-landscape .fac-bottom .tersedia-en {
+  font-size: 15px;
+}
+.view-landscape .near-card {
+  padding: 28px 32px;
+  gap: 26px;
+}
+.view-landscape .arrow {
+  height: 52px;
+}
+.view-landscape .mins-num {
+  font-size: 52px;
+}
+.view-landscape .mins-num span {
+  font-size: 29px;
+}
+.view-landscape .mins-en {
+  font-size: 21px;
+  margin-top: 4px;
+}
+.view-landscape .pict.stat {
+  height: 62px;
+}
+.view-landscape .near-stat {
+  gap: 14px;
+}
+.view-landscape .near-stat .count {
+  font-size: 44px;
+}
+.view-landscape .near-stat .tersedia-id {
+  font-size: 17px;
+}
+.view-landscape .near-stat .tersedia-en {
+  font-size: 14px;
+}
+.view-landscape .footer {
+  font-size: 22px;
+}
+
+/* ---------- compact overrides (540×1200) ---------- */
+.view-compact {
+  padding: 20px 26px 16px;
+}
+.view-compact .card-glass {
+  border-radius: 14px;
+}
+.view-compact .title h1 {
+  font-size: 26px;
+}
+.view-compact .subtitle {
+  font-size: 14px;
+  margin-top: 6px;
+}
+.view-compact .brand-name {
+  font-size: 12px;
+}
+.view-compact .brand-sub {
+  font-size: 8px;
+  margin-top: 4px;
+}
+.view-compact .terminal-id {
+  font-size: 15px;
+}
+.view-compact .terminal-en {
+  font-size: 12px;
+  margin-top: 1px;
+}
+.view-compact .terminal-sep {
+  height: 34px;
+}
+.view-compact .main-row {
+  gap: 12px;
+}
+.view-compact .main-card {
+  padding: 16px 14px;
+  gap: 10px;
+  min-height: 150px;
+}
+.view-compact .pict.big {
+  height: 108px;
+}
+.view-compact .label-id {
+  font-size: 14px;
+}
+.view-compact .label-en {
+  font-size: 11px;
+  margin-top: 2px;
+}
+.view-compact .count {
+  font-size: 40px;
+}
+.view-compact .tersedia-id {
+  font-size: 10px;
+}
+.view-compact .tersedia-en {
+  font-size: 9px;
+  margin-top: 1px;
+}
+.view-compact .main-count {
+  gap: 10px;
+  margin-top: 8px;
+}
+.view-compact .urinal-row {
+  margin-top: 10px;
+  padding-top: 8px;
+  gap: 7px;
+  border-top-width: 1px;
+}
+.view-compact .pict.urinal {
+  height: 18px;
+}
+.view-compact .urinal-label .u-id {
+  font-size: 9px;
+}
+.view-compact .urinal-label .u-en {
+  font-size: 8px;
+}
+.view-compact .urinal-row .tersedia-id {
+  font-size: 8px;
+}
+.view-compact .urinal-row .tersedia-en {
+  font-size: 7px;
+}
+.view-compact .section-title h2 {
+  font-size: 18px;
+}
+.view-compact .section-title p {
+  font-size: 13px;
+  margin-top: 3px;
+}
+.view-compact .fac-row {
+  gap: 10px;
+  margin-top: 10px;
+}
+.view-compact .fac-card {
+  padding: 14px 12px 12px;
+}
+.view-compact .pict.fac {
+  height: 36px;
+}
+.view-compact .fac-card .label {
+  margin-top: 20px;
+}
+.view-compact .fac-card .label-id {
+  font-size: 12px;
+}
+.view-compact .fac-card .label-en {
+  font-size: 9px;
+}
+.view-compact .fac-bottom {
+  margin-top: 12px;
+  gap: 6px;
+}
+.view-compact .fac-bottom .count {
+  font-size: 24px;
+}
+.view-compact .fac-bottom .tersedia-id {
+  font-size: 8px;
+}
+.view-compact .fac-bottom .tersedia-en {
+  font-size: 7px;
+}
+.view-compact .near-card {
+  padding: 16px 14px;
+  gap: 12px;
+  margin-top: 10px;
+}
+.view-compact .arrow {
+  height: 24px;
+}
+.view-compact .mins-num {
+  font-size: 24px;
+}
+.view-compact .mins-num span {
+  font-size: 13px;
+}
+.view-compact .mins-en {
+  font-size: 10px;
+  margin-top: 2px;
+  padding-left: 2px;
+}
+.view-compact .pict.stat {
+  height: 28px;
+}
+.view-compact .near-stat {
+  gap: 6px;
+}
+.view-compact .near-stat .count {
+  font-size: 20px;
+}
+.view-compact .near-stat .tersedia-id {
+  font-size: 8px;
+}
+.view-compact .near-stat .tersedia-en {
+  font-size: 7px;
+}
+.view-compact .footer {
+  font-size: 10px;
 }

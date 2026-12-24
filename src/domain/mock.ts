@@ -11,7 +11,7 @@ export const mockDisplaySnapshot: DisplaySnapshot = {
     titleEn: "Restroom Availability Information",
     airportTitle: "Soekarno-Hatta",
     airportSubtitle: "International Airport",
-    airportTagline: "your gateway Airports",
+    airportTagline: "Serving Excellence",
     terminalId: "Terminal Domestik",
     terminalEn: "Domestic Terminal",
     floorId: "Lantai 2",

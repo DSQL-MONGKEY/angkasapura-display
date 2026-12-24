@@ -4,11 +4,15 @@ import { AnimatedNumber } from "@/components/display/AnimatedNumber";
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
-  UrinalIcon,
-  WheelchairIcon,
-  ZoneIcon,
+  FamilyIcon,
   FemaleIcon,
   MaleIcon,
+  NurseryIcon,
+  StatManIcon,
+  StatWheelchairIcon,
+  StatWomanIcon,
+  UrinalIcon,
+  WheelchairIcon,
 } from "@/components/display/icons";
 import type {
   DisplaySnapshot,
@@ -18,155 +22,116 @@ import type {
 import type { ConnectionMode } from "@/hooks/useDisplaySnapshot";
 import { cn } from "@/lib/cn";
 
-/* ---------- helpers ---------- */
+/* Board content ported 1:1 from the toilet-board reference. Shared by the
+ * portrait TV board (720×1280), the compact portrait canvas and — via the
+ * scoped `.view-landscape` size overrides — the landscape composition. */
 
-function labelsFor(available: number) {
-  const depleted = available === 0;
-  return {
-    depleted,
-    id: depleted ? "Tidak Tersedia" : "Tersedia",
-    en: depleted ? "Unavailable" : "Available",
-  };
+export function Label({ id, en }: { id: string; en: string }) {
+  return (
+    <div className="label">
+      <div className="label-id">{id}</div>
+      <div className="label-en">{en}</div>
+    </div>
+  );
 }
 
-/* ---------- building blocks ---------- */
-
-function SectionHeading({
-  titleId,
-  titleEn,
-  className,
+export function Count({
+  value,
+  small,
+  pulseKey,
 }: {
-  titleId: string;
-  titleEn: string;
-  className?: string;
+  value: number;
+  small?: boolean;
+  pulseKey?: string | number;
 }) {
   return (
-    <div className={className}>
-      <h2 className="text-[35px] font-extrabold leading-[1.15]">{titleId}</h2>
-      <p className="mt-[2px] text-[26px] font-normal italic leading-[1.15] text-white/90">
-        {titleEn}
-      </p>
-    </div>
-  );
-}
-
-function MainZoneCard({ zone }: { zone: ZoneState }) {
-  const { depleted, id, en } = labelsFor(zone.available);
-  const degraded = depleted || zone.status !== "ok";
-  const hasUrinal = zone.urinalTotal !== undefined && zone.urinalTotal > 0;
-
-  return (
-    <div className="glass flex h-[310px] flex-col p-[28px]">
-      <div className="flex flex-1 items-center gap-[22px]">
-        <ZoneIcon
-          kind={zone.kind}
-          className={cn(
-            "shrink-0",
-            zone.kind === "ACCESSIBLE"
-              ? "h-[122px] w-[122px]"
-              : "h-[136px] w-[110px]",
-          )}
-        />
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-[29px] font-bold leading-[1.12]">
-            {zone.nameId}
-          </div>
-          <div className="truncate text-[24px] font-normal italic leading-[1.18] text-white/90">
-            {zone.nameEn}
-          </div>
-          <div className="mt-[6px] flex items-center gap-[20px]">
-            <AnimatedNumber
-              value={zone.available}
-              className={cn(
-                "text-[100px] font-extrabold leading-none",
-                degraded && "text-amber",
-              )}
-            />
-            <div className="leading-tight">
-              <div
-                className={cn(
-                  "whitespace-nowrap text-[25px] font-bold",
-                  depleted && "text-amber",
-                )}
-              >
-                {id}
-              </div>
-              <div className="text-[21px] font-normal italic text-white/90">{en}</div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {hasUrinal && (
-        <div className="mt-[10px] flex items-center gap-[12px] border-t-2 border-white/40 pt-[14px]">
-          <UrinalIcon className="h-[36px] w-[28px] shrink-0" />
-          <div className="leading-tight">
-            <div className="text-[23px] font-semibold">Urinal</div>
-            <div className="text-[19px] font-normal italic text-white/90">Urinals</div>
-          </div>
-          <div className="ml-auto flex items-center gap-[12px]">
-            <AnimatedNumber
-              key={zone.urinalAvailable}
-              value={zone.urinalAvailable ?? 0}
-              className="animate-pulse-in text-[42px] font-extrabold leading-none"
-            />
-            <div className="leading-tight">
-              <div className="text-[16px] font-semibold">
-                {(zone.urinalAvailable ?? 0) === 0 ? "Tidak Tersedia" : "Tersedia"}
-              </div>
-              <div className="text-[14px] font-normal italic text-white/90">
-                {(zone.urinalAvailable ?? 0) === 0 ? "Unavailable" : "Available"}
-              </div>
-            </div>
-          </div>
-        </div>
+    <AnimatedNumber
+      key={pulseKey}
+      value={value}
+      className={cn(
+        "count",
+        small && "count-small",
+        value === 0 && "count-zero",
+        "animate-pulse-in",
       )}
+    />
+  );
+}
+
+export function Tersedia({ value }: { value: number }) {
+  return value === 0 ? (
+    <div className="tersedia tersedia-no">
+      <div className="tersedia-id">Tidak Tersedia</div>
+      <div className="tersedia-en">Unavailable</div>
+    </div>
+  ) : (
+    <div className="tersedia">
+      <div className="tersedia-id">Tersedia</div>
+      <div className="tersedia-en">Available</div>
     </div>
   );
 }
 
-function FacilityCard({ zone }: { zone: ZoneState }) {
-  const { depleted, id, en } = labelsFor(zone.available);
-  const degraded = depleted || zone.status !== "ok";
+function ZonePict({ kind, cls }: { kind: ZoneState["kind"]; cls: string }) {
+  switch (kind) {
+    case "MALE":
+      return <MaleIcon className={cls} />;
+    case "FEMALE":
+      return <FemaleIcon className={cls} />;
+    case "ACCESSIBLE":
+      return <WheelchairIcon className={cls} />;
+    case "FAMILY":
+      return <FamilyIcon className={cls} />;
+    case "NURSERY":
+      return <NurseryIcon className={cls} />;
+  }
+}
 
+export function MainZoneCard({ zone }: { zone: ZoneState }) {
+  const hasUrinal = zone.urinalTotal !== undefined && zone.urinalTotal > 0;
   return (
-    <div className="glass-soft flex h-[320px] flex-col p-[26px]">
-      <ZoneIcon
-        kind={zone.kind}
-        className={cn(
-          zone.kind === "ACCESSIBLE"
-            ? "h-[68px] w-[68px]"
-            : zone.kind === "FAMILY"
-              ? "h-[64px] w-[64px]"
-              : "h-[60px] w-[60px]",
-        )}
-      />
-      <div className="mt-auto">
-        <div className="truncate text-[27px] font-bold leading-[1.18]">{zone.nameId}</div>
-        <div className="truncate text-[23px] font-normal italic leading-[1.22] text-white/90">
-          {zone.nameEn}
+    <div className="card card-glass main-card">
+      <ZonePict kind={zone.kind} cls="pict big" />
+      <div className="main-info">
+        <Label id={zone.nameId} en={zone.nameEn} />
+        <div className="main-count">
+          <Count value={zone.available} pulseKey={zone.available} />
+          <Tersedia value={zone.available} />
         </div>
-        <div className="mt-[14px] flex items-center justify-end gap-[16px]">
-          <AnimatedNumber
-            value={zone.available}
-            className={cn(
-              "text-[46px] font-extrabold leading-none",
-              degraded && "text-amber",
-            )}
-          />
-          <div className="leading-tight">
-            <div className={cn("text-[17px] font-bold", depleted && "text-amber")}>
-              {id}
+        {hasUrinal && (
+          <div className="urinal-row">
+            <UrinalIcon className="pict urinal" />
+            <div className="urinal-label">
+              <div className="u-id">Urinal</div>
+              <div className="u-en">Urinals</div>
             </div>
-            <div className="text-[15px] font-normal italic text-white/90">{en}</div>
+            <Count
+              value={zone.urinalAvailable ?? 0}
+              small
+              pulseKey={zone.urinalAvailable}
+            />
+            <Tersedia value={zone.urinalAvailable ?? 0} />
           </div>
-        </div>
+        )}
       </div>
     </div>
   );
 }
 
-function NearestMetric({
+export function FacilityCard({ zone }: { zone: ZoneState }) {
+  return (
+    <div className="card card-glass fac-card">
+      <ZonePict kind={zone.kind} cls="pict fac" />
+      <Label id={zone.nameId} en={zone.nameEn} />
+      <div className="fac-bottom">
+        <Count value={zone.available} small pulseKey={zone.available} />
+        <Tersedia value={zone.available} />
+      </div>
+    </div>
+  );
+}
+
+export function NearestMetric({
   icon,
   data,
 }: {
@@ -174,35 +139,18 @@ function NearestMetric({
   data?: MiniZoneState;
 }) {
   if (!data) return null;
-  const depleted = data.available === 0;
   return (
-    <div className="flex items-center gap-[16px]">
+    <div className="near-stat">
       {icon}
-      <AnimatedNumber
-        value={data.available}
-        className={cn(
-          "text-[44px] font-extrabold leading-none",
-          depleted && "text-amber",
-        )}
-      />
-      <div className="leading-tight">
-        <div
-          className={cn(
-            "whitespace-nowrap text-[16px] font-semibold",
-            depleted && "text-amber",
-          )}
-        >
-          {depleted ? "Tidak Tersedia" : "Tersedia"}
-        </div>
-        <div className="text-[14px] font-normal italic text-white/90">
-          {depleted ? "Unavailable" : "Available"}
-        </div>
+      <div>
+        <Count value={data.available} small pulseKey={data.available} />
+        <Tersedia value={data.available} />
       </div>
     </div>
   );
 }
 
-function NearestCard({
+export function NearestCard({
   direction,
   data,
 }: {
@@ -211,33 +159,32 @@ function NearestCard({
 }) {
   if (!data) return null;
   return (
-    <div className="glass-soft flex h-[210px] items-center gap-[26px] px-[36px]">
-      {direction === "left" ? (
-        <ArrowLeftIcon className="h-[62px] w-[112px] shrink-0" />
-      ) : (
-        <ArrowRightIcon className="h-[62px] w-[112px] shrink-0" />
-      )}
-      <div className="flex shrink-0 items-start gap-[10px]">
-        <span className="text-[58px] font-extrabold leading-none">
-          {data.walkMinutes}
-        </span>
-        <div className="flex flex-col pt-[4px]">
-          <span className="text-[32px] font-bold leading-[1.02]">Menit</span>
-          <span className="text-[22px] font-normal italic text-white/90">Mins</span>
+    <div className="card card-glass near-card">
+      <div className="near-left">
+        {direction === "left" ? (
+          <ArrowLeftIcon className="arrow" />
+        ) : (
+          <ArrowRightIcon className="arrow" />
+        )}
+        <div className="mins">
+          <div className="mins-num">
+            {data.walkMinutes} <span>Menit</span>
+          </div>
+          <div className="mins-en">Mins</div>
         </div>
       </div>
-      <div className="h-[104px] w-[2px] shrink-0 rounded-full bg-white/90" />
-      <div className="flex flex-1 items-center justify-between pr-[8px]">
+      <div className="near-sep" />
+      <div className="near-stats">
         <NearestMetric
-          icon={<FemaleIcon className="h-[52px] w-[42px]" />}
+          icon={<StatWomanIcon className="pict stat" />}
           data={data.female}
         />
         <NearestMetric
-          icon={<MaleIcon className="h-[52px] w-[42px]" />}
+          icon={<StatManIcon className="pict stat" />}
           data={data.male}
         />
         <NearestMetric
-          icon={<WheelchairIcon className="h-[52px] w-[52px]" />}
+          icon={<StatWheelchairIcon className="pict stat" />}
           data={data.accessible}
         />
       </div>
@@ -247,28 +194,32 @@ function NearestCard({
 
 function StatusDot({ mode }: { mode: ConnectionMode }) {
   const color =
-    mode === "live" ? "#4ade80" : mode === "fallback" ? "var(--c-amber)" : "#f87171";
+    mode === "live"
+      ? "#4ade80"
+      : mode === "fallback"
+        ? "var(--amber)"
+        : "#f87171";
   return (
     <div
-      className="absolute bottom-[30px] left-[64px] flex items-center gap-[10px]"
+      className="absolute bottom-[10px] left-[4px] flex items-center gap-[6px]"
       aria-hidden
     >
       <span
-        className="h-[12px] w-[12px] rounded-full"
-        style={{ background: color, boxShadow: `0 0 10px ${color}` }}
+        className="h-[9px] w-[9px] rounded-full"
+        style={{ background: color, boxShadow: `0 0 8px ${color}` }}
       />
     </div>
   );
 }
 
-/* ---------- full view ---------- */
-
-export function DisplayView({
+export function BoardContent({
   snapshot,
   connection,
+  className,
 }: {
   snapshot: DisplaySnapshot;
   connection: ConnectionMode;
+  className?: string;
 }) {
   const { header } = snapshot;
   const facilityCols =
@@ -279,86 +230,88 @@ export function DisplayView({
         : "grid-cols-1";
 
   return (
-    <div className="relative flex h-full flex-col px-[64px] pb-[44px] pt-[64px] text-white">
-      {/* Header */}
-      <div className="flex items-start justify-between">
-        <div>
-          <h1 className="whitespace-pre-line text-[48px] font-extrabold leading-[1.14] tracking-[0.01em]">
-            {header.titleId}
+    <div
+      className={cn(
+        "relative flex h-full flex-col justify-between text-white",
+        className,
+      )}
+    >
+      <header className="header">
+        <div className="title">
+          <h1>
+            <span className="whitespace-pre-line">{header.titleId}</span>
           </h1>
-          <p className="mt-[2px] text-[28px] font-normal italic text-white/90">
-            {header.titleEn}
-          </p>
+          <p className="subtitle">{header.titleEn}</p>
         </div>
-        <div className="pt-[4px] text-right leading-tight">
-          <div className="text-[30px] font-bold">{header.airportTitle}</div>
-          <div className="text-[30px] font-medium">{header.airportSubtitle}</div>
+        <div className="brand">
+          <div className="brand-name">
+            {header.airportTitle}
+            <br />
+            {header.airportSubtitle}
+          </div>
           {header.airportTagline && (
-            <div className="mt-[3px] text-[13px] font-medium text-white/75">
-              {header.airportTagline}
-            </div>
+            <div className="brand-sub">{header.airportTagline}</div>
           )}
         </div>
-      </div>
+      </header>
 
-      {/* Location */}
-      <div className="mt-[38px] flex items-center gap-[34px]">
-        <div>
-          <div className="text-[31px] font-bold leading-[1.2]">{header.terminalId}</div>
-          <div className="text-[26px] font-normal italic leading-[1.2] text-white/90">
-            {header.terminalEn}
-          </div>
+      <div className="terminal-row">
+        <div className="terminal-block">
+          <div className="terminal-id">{header.terminalId}</div>
+          <div className="terminal-en">{header.terminalEn}</div>
         </div>
-        <div className="h-[80px] w-[2px] rounded-full bg-white/90" />
-        <div>
-          <div className="text-[31px] font-bold leading-[1.2]">{header.floorId}</div>
-          <div className="text-[26px] font-normal italic leading-[1.2] text-white/90">
-            {header.floorEn}
-          </div>
+        <div className="terminal-sep" />
+        <div className="terminal-block">
+          <div className="terminal-id">{header.floorId}</div>
+          <div className="terminal-en">{header.floorEn}</div>
         </div>
       </div>
 
-      {/* Main cards */}
-      <div className="mt-[46px] grid grid-cols-2 gap-[28px]">
+      <section className="main-row">
         <MainZoneCard zone={snapshot.mainA} />
         <MainZoneCard zone={snapshot.mainB} />
-      </div>
+      </section>
 
-      {/* Other facilities */}
-      <SectionHeading
-        titleId="Fasilitas Lainnya"
-        titleEn="Other Facilities"
-        className="mt-[70px]"
-      />
-      <div className={cn("mt-[30px] grid gap-[24px]", facilityCols)}>
-        {snapshot.facilities.map((zone, i) => (
-          <FacilityCard key={`${zone.kind}-${i}`} zone={zone} />
-        ))}
-      </div>
+      <section className="other">
+        <div className="section-title">
+          <h2>Fasilitas Lainnya</h2>
+          <p>Other Facilities</p>
+        </div>
+        <div className={cn("fac-row", facilityCols)}>
+          {snapshot.facilities.map((zone, i) => (
+            <FacilityCard key={`${zone.kind}-${i}`} zone={zone} />
+          ))}
+        </div>
+      </section>
 
-      {/* Nearest restrooms */}
-      <SectionHeading
-        titleId="Toilet Terdekat"
-        titleEn="Nearest Restroom"
-        className="mt-[70px]"
-      />
-      <div className="mt-[30px] flex flex-col gap-[24px]">
+      <section className="nearest">
+        <div className="section-title">
+          <h2>Toilet Terdekat</h2>
+          <p>Nearest Restroom</p>
+        </div>
         {snapshot.nearestLeft && (
           <NearestCard direction="left" data={snapshot.nearestLeft} />
         )}
         {snapshot.nearestRight && (
           <NearestCard direction="right" data={snapshot.nearestRight} />
         )}
-      </div>
+      </section>
 
-      {/* Footer code */}
-      <div className="mt-auto flex items-center justify-end">
-        <span className="text-[26px] font-semibold text-white/75">
-          {snapshot.code}
-        </span>
-      </div>
-
+      <footer className="footer">{snapshot.code}</footer>
       <StatusDot mode={connection} />
     </div>
+  );
+}
+
+/** Portrait TV board — exact 720×1280 reference values. */
+export function DisplayView({
+  snapshot,
+  connection,
+}: {
+  snapshot: DisplaySnapshot;
+  connection: ConnectionMode;
+}) {
+  return (
+    <BoardContent snapshot={snapshot} connection={connection} className="board" />
   );
 }
