@@ -39,17 +39,19 @@ Zod v4 · Bun · Docker Compose.
 ## Arsitektur
 
 ```
-Sensor Node ──MQTT──▶ EMQX:1883 ──▶ ingest worker (bun, repo sama)
-                                     │ zod validate → Prisma → Postgres
-                                     ▼
-                        publish retained: angkasapura/v1/display/{code}
+Sensor Node ──MQTT──▶ EMQX:1883 (docker) ──▶ ingest worker (PM2 + bun)
+                                             │ zod validate → Prisma → Postgres (native)
+                                             ▼
+                                publish retained: angkasapura/v1/display/{code}
+                                     │        ▲
+HTTP ingest / webhook ───────────────┘────────┘ (shared snapshot publisher)
                                      │
 TV Fully Kiosk ◀──ws://emqx:8083/mqtt┘
    └─ WS putus ▶ React Query polling /api/display/[code] (5s)
 ```
 
-- Kontrak lengkap untuk tim firmware: [`docs/IOT-INTEGRATION.md`](docs/IOT-INTEGRATION.md)
-- Panduan deploy Debian 12: [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md)
+Produksi: PM2 (app + worker) + PostgreSQL native + EMQX docker di
+`192.168.100.124`. Deploy: [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md)
 
 ## Quickstart (dev)
 
@@ -62,6 +64,8 @@ bun run worker                       # ingest MQTT (terminal 1)
 bun run sim                          # simulator sensor (terminal 2)
 bun run dev                          # http://localhost:3000 (terminal 3)
 ```
+
+> Kontrak lengkap untuk tim firmware: [`docs/IOT-INTEGRATION.md`](docs/IOT-INTEGRATION.md)
 
 URL kiosk (token default dev):
 

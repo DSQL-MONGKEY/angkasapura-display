@@ -1,108 +1,102 @@
-# Deployment — Debian 12 (Beelink SER6 mini-pc)
+# Deployment — Debian 12 mini-pc (PM2 + Postgres native + EMQX docker)
 
-Target produksi sesuai arsitektur lapangan: mini-pc 8GB RAM / 4 CPU menjalankan
-seluruh stack via Docker Compose, berada di VLAN yang sama dengan sensor IoT
-(EMQX:1883) dan TV Android (app:3000 + EMQX WS:8083).
+Deploy produksi terpasang di VM `192.168.100.124` (user `linuxuser`, repo di
+`/opt/angkasapura-display`). Arsitektur proses: **PM2** menjalankan app Next.js
+dan ingest worker; **PostgreSQL native** di host; **EMQX** tetap di Docker
+(config dari repo).
 
-## 1. Persiapan host
+## 1. Stack di host
 
-```bash
-# Docker Engine + Compose plugin (Debian 12)
-sudo apt update && sudo apt install -y ca-certificates curl gnupg
-sudo install -m 0755 -d /etc/apt/keyrings
-curl -fsSL https://download.docker.com/linux/debian/gpg | sudo gpg --dearmor -o /etc/apt/keyrings/docker.gpg
-echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] \
-  https://download.docker.com/linux/debian bookworm stable" | sudo tee /etc/apt/sources.list.d/docker.list
-sudo apt update && sudo apt install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
-sudo usermod -aG docker $USER   # logout/login ulang
-```
+| Komponen | Cara | Status service |
+|---|---|---|
+| Node.js 22 | apt/NodeSource | — |
+| Bun | installer resmi (`/usr/bin/bun`) | — |
+| PM2 6 | npm -g | `pm2 startup systemd` + `pm2 save` → auto-start saat boot |
+| PostgreSQL 17 | apt native | `systemctl is-active postgresql` |
+| Docker 29 | get.docker.com | EMQX container `--restart unless-stopped` |
 
-## 2. Konfigurasi
+## 2. Database native
 
 ```bash
-git clone <repo> angkasapura-display && cd angkasapura-display
-cp .env.example .env             # isi kredensial produksi
-cp deploy/emqx/auth-bootstrap.csv.example deploy/emqx/auth-bootstrap.csv
-#   → isi password asli (user svc-ingest, iot, tv) — file ini di-gitignore
+sudo -u postgres psql -c "CREATE ROLE asdp LOGIN PASSWORD '<pw>'"
+sudo -u postgres createdb -O asdp angkasapura_display
 ```
 
-Nilai `.env` yang wajib diganti di produksi:
+`DATABASE_URL` menunjuk `localhost:5432` (listen 127.0.0.1, tidak diekspos LAN).
 
-| Variabel | Keterangan |
+## 3. Kode & build
+
+```bash
+cd /opt/angkasapura-display
+git pull
+bun install
+bun run db:generate
+bun run build
+bun run db:deploy    # prisma migrate deploy
+bun run db:seed      # sekali di awal (reset + data awal)
+```
+
+## 4. Kredensial
+
+`/opt/angkasapura-display/.env` (chmod 600, tidak pernah di-commit):
+DATABASE_URL, password EMQX (`MQTT_*`), `INGEST_HTTP_TOKEN`, dan token kiosk
+`DISPLAY_DD06_TOKEN` / `DD07` / `DD08`. Generate dengan
+`openssl rand -hex 16`. File `deploy/emqx/auth-bootstrap.csv` memakai password
+EMQX yang sama; bootstrap hanya berlaku untuk user baru — ganti via dashboard
+untuk rotasi.
+
+## 5. EMQX (docker)
+
+```bash
+cd /opt/angkasapura-display
+docker compose up -d emqx
+```
+
+Port: `1883` (sensor) & `8083` (TV WebSocket) di-expose ke LAN;
+dashboard `18083` hanya `127.0.0.1`.
+
+## 6. PM2
+
+```bash
+cd /opt/angkasapura-display
+pm2 start ecosystem.config.cjs
+pm2 save
+pm2 startup systemd -u linuxuser --hp /home/linuxuser   # jalankan sekali + sudo
+pm2 save
+```
+
+| Proses | Fungsi |
 |---|---|
-| `POSTGRES_PASSWORD` | password DB |
-| `MQTT_*_PASSWORD` | password user `svc-ingest`, `iot`, `tv` (harus = auth-bootstrap.csv) |
-| `INGEST_HTTP_TOKEN` | token HTTP ingest (boleh kosong untuk menonaktifkan) |
-| `DISPLAY_DD06_TOKEN` / `DISPLAY_DD07_TOKEN` / `DISPLAY_DD08_TOKEN` | token URL kiosk per TV (jika tidak di-set: `dev-token-dd06`/`dd07`/`dd08`) |
-| `NEXT_PUBLIC_MQTT_WS_URL` | opsional; default `ws://<hostname-tv>:8083/mqtt` otomatis |
+| `asdp-app` | `next start`, **PORT=3001** (lihat catatan port di bawah) |
+| `asdp-worker` | ingest MQTT → DB → publish retained snapshot (bun) |
 
-## 3. Jalankan
+Operasional: `pm2 status` · `pm2 logs asdp-worker` · `pm2 restart asdp-app`.
+
+> **Catatan port**: app berjalan di **3001** karena port 3000 dipegang proses
+> `next-server` v16.2.2 (orphan 5 hari, di luar PM2) milik pemilik VM. Setelah
+> 3000 dibebaskan: ubah `PORT` di `ecosystem.config.cjs` → `pm2 restart asdp-app`.
+
+## 7. Kiosk TV (Fully Kiosk)
+
+```
+http://192.168.100.124:3001/tv/DD.06?token=<DD06>   # Pria–Difabel
+http://192.168.100.124:3001/tv/DD.07?token=<DD07>   # Wanita–Nursery
+http://192.168.100.124:3001/tv/DD.08?token=<DD08>   # Gabungan (referensi)
+```
+
+Token asli ada di `.env` VM. Set TV: lock portrait, start-on-boot — **tanpa**
+auto-reload halaman (app self-healing).
+
+## 8. Acceptance & operasional
 
 ```bash
-docker compose build
-docker compose up -d                 # postgres + emqx + app + worker
-docker compose logs -f               # pantau boot pertama
-
-# Seed data awal (reset + isi bandara, zona, sensor, display)
-docker compose run --rm app bun prisma/seed.ts
-
-# (opsional) simulator untuk demo sebelum sensor asli
-docker compose --profile sim up -d simulator
+cd /opt/angkasapura-display
+curl localhost:3001/api/health
+APP_BASE_URL=http://localhost:3001 bun scripts/smoke-mqtt.ts   # harus 6/6
 ```
 
-`app` otomatis menjalankan `prisma migrate deploy` saat start.
+Backup DB: `sudo -u postgres pg_dump angkasapura_display > backup.sql`.
+Update versi: `git pull && bun install && bun run build && pm2 restart asdp-app`.
 
-## 4. Firewall (nftables)
-
-Paparkan hanya yang diperlukan ke VLAN:
-
-```bash
-sudo nft add table inet filter 2>/dev/null || true
-# izinkan dari VLAN: 3000/tcp (TV), 1883/tcp (sensor), 8083/tcp (TV WS)
-# dashboard EMQX 18083 TIDAK dipublikasikan (bind 127.0.0.1 di compose)
-```
-
-Postgres terikat ke `127.0.0.1:15432` (hindari bentrok postgres lokal; tidak
-diekspos ke LAN). Dashboard EMQX terikat `127.0.0.1:18083` — akses via SSH
-tunnel: `ssh -L 18083:127.0.0.1:18083 user@mini-pc`.
-
-## 5. TV / Fully Kiosk
-
-Kiosk URL per TV (masukkan ke Fully Kiosk Browser Lock, start on boot):
-
-```
-http://<mini-pc>:3000/tv/DD.06?token=<DISPLAY_DD06_TOKEN>   # TV Pria–Difabel
-http://<mini-pc>:3000/tv/DD.07?token=<DISPLAY_DD07_TOKEN>   # TV Wanita–Nursery
-http://<mini-pc>:3000/tv/DD.08?token=<DISPLAY_DD08_TOKEN>   # Board gabungan (opsional)
-```
-
-Rekomendasi Fully Kiosk: Web Content Settings → aktifkan "Keep screen on",
-"Auto-restart app" — **jangan** aktifkan reload berkala; aplikasi self-healing
-tanpa reload. TV harus locked portrait 1080×1920.
-
-## 6. Operasional
-
-| Kebutuhan | Perintah |
-|---|---|
-| Status service | `docker compose ps` |
-| Health aplikasi | `curl http://localhost:3000/api/health` |
-| Log ingest | `docker compose logs -f worker` |
-| Backup DB | `docker compose exec postgres pg_dump -U asdp angkasapura_display > backup.sql` |
-| Update aplikasi | `git pull && docker compose build && docker compose up -d` |
-| Update kredensial EMQX | edit `auth-bootstrap.csv` → `docker compose restart emqx` (bootstrap hanya berlaku untuk user baru) |
-
-Perubahan konfigurasi display (slot kartu, label, nearest, menit jalan) dilakukan
-via database (tabel `Display`, `DisplaySlot`, `NearestLink`) — tidak perlu deploy
-ulang; snapshot MQTT terpublikasi ulang otomatis saat worker restart, atau
-`docker compose restart worker`.
-
-## 7. Smoke test pasca-deploy
-
-```bash
-docker compose exec app bun scripts/smoke-mqtt.ts   # dari dalam jaringan compose
-# atau dari host dev: APP_BASE_URL=http://localhost:3000 bun scripts/smoke-mqtt.ts
-```
-
-Enam pemeriksaan: authn menolak kredensial asing, `iot` tidak menerima snapshot,
-`tv` tidak bisa publish, retained snapshot sampai ke TV, HTTP ingest diterima,
-worker mempublikasikan snapshot terbaru.
+> Sampai sensor asli terpasang, seluruh zona tampil **amber** (status data basi
+> — desain yang disengaja). Untuk demo, jalankan simulator: `bun run sim`.
