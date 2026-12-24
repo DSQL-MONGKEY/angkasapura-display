@@ -145,7 +145,7 @@ async function main() {
   ): Promise<string[]> =>
     new Promise((resolve) => {
       const acc: string[] = [];
-      const timer = setTimeout(() => {
+      setTimeout(() => {
         client.removeListener("message", handler);
         resolve(acc);
       }, timeoutMs);

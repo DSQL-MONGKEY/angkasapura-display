@@ -91,8 +91,10 @@ body {
   background:
     radial-gradient(38% 30% at 78% 30%, rgba(199, 238, 247, 0.2), transparent 65%),
     radial-gradient(30% 26% at 30% 78%, rgba(9, 44, 58, 0.55), transparent 70%);
-  animation: kiosk-gradient-accent-move 36s ease-in-out infinite alternate;
-  will-change: transform;
+  /* "Breathing" — slow inhale/exhale pulse of the accent highlights
+   * (scale + opacity, composited transform only — no repaint). */
+  animation: kiosk-gradient-breathe 24s ease-in-out infinite;
+  will-change: transform, opacity;
   pointer-events: none;
 }
 
@@ -108,12 +110,15 @@ body {
   }
 }
 
-@keyframes kiosk-gradient-accent-move {
-  0% {
-    transform: translate3d(2.5%, 2%, 0) scale(1.06) rotate(-1.5deg);
-  }
+@keyframes kiosk-gradient-breathe {
+  0%,
   100% {
-    transform: translate3d(-2.5%, -2%, 0) scale(1) rotate(1deg);
+    transform: translate3d(1.5%, 1%, 0) scale(1) rotate(-1deg);
+    opacity: 0.72;
+  }
+  50% {
+    transform: translate3d(-1.5%, -1%, 0) scale(1.09) rotate(1deg);
+    opacity: 1;
   }
 }
 
