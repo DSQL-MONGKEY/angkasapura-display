@@ -25,8 +25,10 @@ WebSocket MQTT putus, TV otomatis fallback ke REST API tanpa reload halaman.
 - **Moving gradient** — latar dua lapis composited transform (48s + 36s,
   tanpa repaint) yang aman untuk GPU Android TV; hormat
   `prefers-reduced-motion`.
-- **Responsif dual-orientation** — portrait 1080×1920 (TV) dan landscape
-  1920×1080 (laptop/16:9), keduanya pas 1 viewport tanpa scroll.
+- **Responsif tiga komposisi** — portrait TV 1080×1920 (replika utuh),
+  landscape 1920×1080 (laptop/16:9, ikon diperbesar), dan compact 540×1200
+  (ponsel/portrait kecil, ikon relatif lebih besar) — semuanya pas 1 viewport
+  tanpa scroll; versi TV tidak tersentuh penyesuaian responsif.
 
 ## Tech Stack
 

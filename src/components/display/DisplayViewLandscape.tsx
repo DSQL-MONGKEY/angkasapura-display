@@ -60,8 +60,8 @@ function MainCardL({ zone }: { zone: ZoneState }) {
           className={cn(
             "shrink-0",
             zone.kind === "ACCESSIBLE"
-              ? "h-[118px] w-[118px]"
-              : "h-[132px] w-[108px]",
+              ? "h-[196px] w-[196px]"
+              : "h-[216px] w-[176px]",
           )}
         />
         <div className="min-w-0 flex-1">
@@ -96,7 +96,7 @@ function MainCardL({ zone }: { zone: ZoneState }) {
 
       {hasUrinal && (
         <div className="mt-[8px] flex items-center gap-[10px] border-t-2 border-white/40 pt-[12px]">
-          <UrinalIcon className="h-[30px] w-[24px] shrink-0" />
+          <UrinalIcon className="h-[42px] w-[32px] shrink-0" />
           <div className="leading-tight">
             <div className="text-[20px] font-semibold">Urinal</div>
             <div className="text-[16px] font-normal italic text-white/90">Urinals</div>
@@ -132,10 +132,10 @@ function FacilityCardL({ zone }: { zone: ZoneState }) {
         kind={zone.kind}
         className={cn(
           zone.kind === "ACCESSIBLE"
-            ? "h-[44px] w-[44px]"
+            ? "h-[68px] w-[68px]"
             : zone.kind === "FAMILY"
-              ? "h-[42px] w-[42px]"
-              : "h-[38px] w-[38px]",
+              ? "h-[64px] w-[64px]"
+              : "h-[60px] w-[60px]",
         )}
       />
       <div className="mt-auto flex items-end justify-between gap-[12px]">
@@ -220,9 +220,9 @@ function NearestCardL({
     <div className="glass-soft flex h-[202px] flex-col justify-center gap-[14px] px-[24px] py-[18px]">
       <div className="flex items-center gap-[14px]">
         {direction === "left" ? (
-          <ArrowLeftIcon className="h-[34px] w-[62px] shrink-0" />
+          <ArrowLeftIcon className="h-[44px] w-[80px] shrink-0" />
         ) : (
-          <ArrowRightIcon className="h-[34px] w-[62px] shrink-0" />
+          <ArrowRightIcon className="h-[44px] w-[80px] shrink-0" />
         )}
         <div className="flex shrink-0 items-start gap-[8px]">
           <span className="text-[36px] font-extrabold leading-none">
@@ -236,15 +236,15 @@ function NearestCardL({
       </div>
       <div className="flex items-center justify-between gap-[14px]">
         <NearestMetricL
-          icon={<FemaleIcon className="h-[26px] w-[21px]" />}
+          icon={<FemaleIcon className="h-[36px] w-[29px]" />}
           data={data.female}
         />
         <NearestMetricL
-          icon={<MaleIcon className="h-[26px] w-[21px]" />}
+          icon={<MaleIcon className="h-[36px] w-[29px]" />}
           data={data.male}
         />
         <NearestMetricL
-          icon={<WheelchairIcon className="h-[26px] w-[26px]" />}
+          icon={<WheelchairIcon className="h-[36px] w-[36px]" />}
           data={data.accessible}
         />
       </div>

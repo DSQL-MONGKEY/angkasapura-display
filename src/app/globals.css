@@ -141,11 +141,26 @@ body {
   display: none;
 }
 
+/* Compact portrait composition for small viewports (phones) — icons are
+ * proportionally larger; the full 1080×1920 TV canvas is skipped. */
+.canvas-compact {
+  display: none;
+}
+
 @media (orientation: landscape) {
   .orientation-portrait {
     display: none;
   }
   .orientation-landscape {
+    display: block;
+  }
+}
+
+@media (orientation: portrait) and (max-width: 820px) {
+  .orientation-portrait {
+    display: none;
+  }
+  .canvas-compact {
     display: block;
   }
 }
