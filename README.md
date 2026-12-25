@@ -1,73 +1,63 @@
 # ANGKASAPURA DISPLAY
 
-Signage telemetri **smart toilet** untuk bandara Angkasapura — ditampilkan di
-Panasonic Android TV 55" **portrait** via Fully Kiosk Browser Lock. Data
-realtime dari sensor IoT masuk melalui broker **EMQX (MQTT)**; saat koneksi
-WebSocket MQTT putus, TV otomatis fallback ke REST API tanpa reload halaman.
-
-![signage](docs/reference/signage-reference.png)
+Signage telemetri **smart toilet** untuk bandara — ditampilkan di Android TV 55"
+**portrait** via Fully Kiosk. Data realtime dari sensor IoT masuk lewat broker
+**EMQX (MQTT retained)**; tidak ada database — broker adalah penyimpan state.
+Desain mengikuti referensi `toilet-board` (ikon vector hasil trace, atmosphere
+breathe + roaming light spots).
 
 ## Fitur
 
-- **Replika desain referensi** — kanvas tetap 1080×1920 yang di-scale ke
-  viewport (pixel-perfect di TV, kebal quirk viewport Android TV).
-- **Realtime tanpa reload** — snapshot derived di-publikasikan retained ke
-  `angkasapura/v1/display/{code}`; pesan MQTT → cache React Query → animasi
-  count-up/pulse halus.
-- **Fallback otomatis** — WebSocket putus → polling `GET /api/display/[code]`
-  tiap 5s; pulih → MQTT lagi. Dot status kecil: 🟢 MQTT live / 🟠 fallback / 🔴 connecting.
-- **Anti burn-in** — drift gradient 60s yang nyaris tak terlihat.
-- **Data basi terdeteksi** — zona tanpa telemetry > 5 menit ditampilkan amber.
-- **Layout tailored per TV** — slot kartu dikonfigurasi via DB
-  (`DisplaySlot`): DD.06 = Pria+Difabel, DD.07 = Wanita+Nursery,
-  DD.08 = Gabungan (Pria+Wanita+3 fasilitas, persis komposisi referensi),
-  plus kartu "Toilet Terdekat" kiri/kanan per lokasi TV.
-- **Moving gradient** — latar dua lapis composited transform (48s + 36s,
-  tanpa repaint) yang aman untuk GPU Android TV; hormat
-  `prefers-reduced-motion`.
-- **Responsif tiga komposisi** — portrait TV 1080×1920 (replika utuh),
-  landscape 1920×1080 (laptop/16:9, ikon diperbesar), dan compact 540×1200
-  (ponsel/portrait kecil, ikon relatif lebih besar) — semuanya pas 1 viewport
-  tanpa scroll; versi TV tidak tersentuh penyesuaian responsif.
+- **MQTT-only, tanpa DB** — sensor publish telemetry **retained**; aggregator
+  in-memory (`asdp-aggregator`) menurunkan snapshot per-display dan
+  mem-publish-nya retained; TV tipis cukup subscribe `display/{code}`.
+- **Fallback berlapis** — WS putus → data terakhir tetap di layar (dot amber);
+  reconnect → broker mengirim **retained** → pulih otomatis; reload saat broker
+  mati → snapshot terakhir dari cache **localStorage**.
+- **Replika desain referensi** — kanvas 720×1280 (TV) dengan Inter, glass cards,
+  `bg-breathe` 7s + 2 roaming light spots; ikon inline SVG vector (`icons-data`,
+  ter-trace potrace) — crisp di 8K.
+- **Tiga komposisi responsif** — portrait TV 720×1280, landscape 1920×1080
+  (laptop), compact 540×1200 (ponsel) — selalu 1 viewport tanpa scroll.
+- **Tiga board** — DD.06 Pria+Difabel, DD.07 Wanita+Nursery, DD.08 Gabungan
+  (persis referensi).
+- **Config statis per mesin** (`site.json`) — satu kode untuk banyak mini-PC;
+  zona/device/display/token didefinisikan di file.
 
 ## Tech Stack
 
 Next.js 16 (monolith, Turbopack) · React 19 · TailwindCSS 4 · TypeScript ·
-Prisma 7 + PostgreSQL 16 · MQTT (EMQX 5.8, MQTT.js) · React Query v5 ·
-Zod v4 · Bun · Docker Compose.
+MQTT (EMQX 5.8, MQTT.js) · Zod v4 · Bun · PM2 · Docker (**hanya** untuk EMQX).
 
 ## Arsitektur
 
 ```
-Sensor Node ──MQTT──▶ EMQX:1883 (docker) ──▶ ingest worker (PM2 + bun)
-                                             │ zod validate → Prisma → Postgres (native)
-                                             ▼
-                                publish retained: angkasapura/v1/display/{code}
-                                     │        ▲
-HTTP ingest / webhook ───────────────┘────────┘ (shared snapshot publisher)
-                                     │
-TV Fully Kiosk ◀──ws://emqx:8083/mqtt┘
-   └─ WS putus ▶ React Query polling /api/display/[code] (5s)
+Sensor ──MQTT retained (telemetry + status/LWT)──▶ EMQX ◀── retained = state store
+                                                      ▲
+                      asdp-aggregator (PM2, in-memory) │ publish retained display/{code}
+                                                      │
+TV Fully Kiosk ◀──ws subscribe display/{code}─────────┘
+  ├─ live: snapshot baru tiap perubahan
+  ├─ WS putus: state terakhir tampil, dot amber
+  ├─ reconnect: retained EMQX langsung masuk → pulih
+  └─ reload saat broker mati: cache localStorage
 ```
 
-Produksi: PM2 (app + worker) + PostgreSQL native + EMQX docker di
-`192.168.100.124`. Deploy: [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md)
+- Kontrak firmware: [`docs/IOT-INTEGRATION.md`](docs/IOT-INTEGRATION.md)
+- Deploy (PM2 + EMQX docker, tanpa DB): [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md)
 
 ## Quickstart (dev)
 
 ```bash
 bun install
-docker compose up -d postgres emqx   # atau: docker compose up -d
-bun run db:migrate                   # prisma migrate dev
-bun run db:seed                      # reset + isi bandara/zona/sensor/display
-bun run worker                       # ingest MQTT (terminal 1)
-bun run sim                          # simulator sensor (terminal 2)
-bun run dev                          # http://localhost:3000 (terminal 3)
+cp config/site.example.json config/site.json   # site config dev
+docker compose up -d emqx                       # hanya EMQX
+bun run aggregator                              # in-memory aggregator (terminal 1)
+bun run sim                                     # simulator device, publish retained (terminal 2)
+bun run dev                                     # http://localhost:3000 (terminal 3)
 ```
 
-> Kontrak lengkap untuk tim firmware: [`docs/IOT-INTEGRATION.md`](docs/IOT-INTEGRATION.md)
-
-URL kiosk (token default dev):
+URL kiosk (token default dev dari `config/site.example.json`):
 
 ```
 http://localhost:3000/tv/DD.06?token=dev-token-dd06   # Pria + Difabel
@@ -76,48 +66,49 @@ http://localhost:3000/tv/DD.08?token=dev-token-dd08   # Gabungan (persis referen
 http://localhost:3000/preview                          # mock statis (loop visual)
 ```
 
-Catatan lokal Mac: compose memetakan Postgres ke `127.0.0.1:15432` agar tidak
-bentrok postgres Homebrew di 5432.
-
 ## Scripts
 
 | Perintah | Fungsi |
 |---|---|
-| `bun run dev` | Next dev server (Turbopack) |
-| `bun run build` / `bun start` | build & production server |
-| `bun run worker` | ingest worker: telemetry → DB → snapshot retained |
-| `bun run sim` | simulator sensor node (8 perangkat seed) |
-| `bun scripts/smoke-mqtt.ts` | acceptance test: authn, ACL, retained, pipeline |
-| `bun run db:migrate` / `db:deploy` / `db:seed` / `db:studio` | Prisma |
-| `bun run fonts` | unduh ulang Poppins latin ke `src/fonts` |
+| `bun run dev` / `build` / `start` | Next.js |
+| `bun run aggregator` | aggregator in-memory: device retained → snapshot retained per display |
+| `bun run sim` | simulator device (publish retained dari `site.json`) |
+| `bun run config:check` | validasi `site.json` (zona, slot, nearest, alamat stall) |
+| `bun scripts/smoke-mqtt.ts` | acceptance: authn, ACL, retained delivery, pipeline, recovery, heartbeat |
 | `bun run typecheck` / `lint` | TypeScript & ESLint |
+
+## Site config (banyak mini-PC)
+
+`/etc/angkasapura-display/site.json` (prod) atau `config/site.json` (dev):
+
+```jsonc
+{
+  "site": { "code": "SHIA", "airportTitle": "Soekarno-Hatta", "airportSubtitle": "International Airport", "tagline": "Serving Excellence" },
+  "zones": [
+    { "id": "MALE", "kind": "MALE", "nameId": "Toilet Pria", "nameEn": "Male Restroom",
+      "cubicles": ["SN-M1:C1", "SN-M2:C8"], "urinals": ["SN-M1:U1"] }
+  ],
+  "displays": [
+    { "code": "DD.06", "token": "…", "titleId": "INFORMASI\nKETERSEDIAAN TOILET",
+      "terminalId": "Terminal Domestik", "floorId": "Lantai 2",
+      "slots": { "MAIN_A": "MALE", "MAIN_B": "ACCESSIBLE", "FAC_1": "FAMILY", "FAC_2": "NURSERY" },
+      "nearest": { "LEFT": { "walkMinutes": 5, "female": "FEMALE-W", "male": "MALE", "accessible": "ACCESSIBLE" } } }
+  ]
+}
+```
+
+Alamat stall = `"deviceId:label"` — label sama dengan `id` di payload sensor.
 
 ## Struktur
 
 ```
-src/app/            route kiosk /tv/[code], /preview, api/{display,health,ingest}
-src/components/display/   KioskStage, DisplayView, ikon SVG custom, AnimatedNumber
-src/domain/         snapshot & telemetry schemas (zod) — sumber kontrak tunggal
-src/usecases/       buildDisplaySnapshot, processTelemetry (murni data layer)
-src/infra/mqtt/     topik & parser
-worker/ingest.ts    MQTT subscribe → Prisma → publish retained (debounce 250ms)
-prisma/             schema + seed (bandara, zona, sensor, display DD.06/DD.07)
-scripts/            fetch-fonts, simulator, smoke-mqtt
-deploy/emqx/        emqx.conf, acl.conf (EMQX 5), auth-bootstrap.csv (gitignored)
-docs/               IOT-INTEGRATION.md, DEPLOYMENT.md, reference/*.png
+aggregator/index.ts      in-memory aggregator (tanpa DB) — PM2 asdp-aggregator
+src/domain/              schema DisplaySnapshot, telemetry, site-config, snapshot-builder (pure)
+src/components/display/  KioskStage (atmosfer + scaling), DisplayView* (3 komposisi), icons (inline SVG)
+src/hooks/               useDisplaySnapshot — MQTT retained + localStorage cache
+src/infra/mqtt/topics.ts topik & parser
+scripts/                 simulator, smoke-mqtt, check-config
+config/                  site.example.json (template)
+deploy/emqx/             emqx.conf, acl.conf (EMQX 5), auth-bootstrap.csv (gitignored)
+docs/                    IOT-INTEGRATION.md, DEPLOYMENT.md, reference/*.png
 ```
-
-## Keamanan ringkas
-
-- EMQX: authn built-in DB (bootstrap CSV), file-ACL deny-all default;
-  `iot` publish-only, `tv` subscribe-only, `svc-ingest` superuser internal.
-- URL kiosk & REST fallback dijaga token per display (`Display.token`).
-- Dashboard EMQX & Postgres hanya bind `127.0.0.1`.
-- Font self-hosted; app berjalan penuh offline di VLAN bandara.
-
-## Rencana optimasi lanjutan (F6)
-
-- Per-stall detail view ala referensi lama (deretan ikon kubikel) — data per
-  stall sudah tersimpan.
-- Penyetelan gradient latar & ikon bayi agar makin presisi terhadap referensi.
-- Telemetri perangkat (battery/RSSI) untuk ops dashboard.

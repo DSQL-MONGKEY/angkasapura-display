@@ -1,26 +1,41 @@
 /**
- * Smoke test — MQTT security + realtime pipeline acceptance.
+ * Smoke test — MQTT-only architecture acceptance (no database).
  *
  * Covers:
  *  1. authn: unknown credentials rejected
- *  2. ACL: `iot` cannot subscribe (SUBACK 128)
- *  3. ACL: `tv` cannot publish (deny_action=ignore → nothing delivered)
- *  4. retained snapshot delivered to `tv`
- *  5. pipeline: HTTP ingest → worker → DB → updated retained snapshot
+ *  2. ACL: `iot` receives no display snapshots
+ *  3. retained display snapshot delivered to a fresh `tv` subscriber
+ *  4. ACL: `tv` cannot publish (nothing delivered)
+ *  5. pipeline: retained telemetry (iot) → aggregator → updated retained
+ *     display snapshot for a fresh tv subscriber
+ *  6. retained recovery: a fresh subscriber gets the last telemetry from EMQX
+ *  7. aggregator heartbeat retained ("online")
  *
- * Prerequisites: docker compose (postgres+emqx), worker running, seeded DB,
- * Next dev/app running on http://localhost:3001 (or APP_BASE_URL).
- * Run: bun scripts/smoke-mqtt.ts
+ * Prereqs: EMQX running (docker compose up -d emqx), aggregator running,
+ * valid site config. Run: bun scripts/smoke-mqtt.ts
  */
-import "dotenv/config";
-import type { MqttClient } from "mqtt";
 import mqtt from "mqtt";
+import type { MqttClient } from "mqtt";
+import { loadSiteConfig } from "../src/lib/site-config";
+import {
+  AGGREGATOR_STATUS_TOPIC,
+  displayTopic,
+  telemetryTopic,
+} from "../src/infra/mqtt/topics";
 
 const HOST = process.env.SMOKE_BROKER_URL ?? "mqtt://localhost:1883";
-const APP = process.env.APP_BASE_URL ?? "http://localhost:3000";
 const IOT_PASSWORD = process.env.MQTT_IOT_PASSWORD ?? "iot_dev_pw";
 const TV_PASSWORD = process.env.MQTT_TV_PASSWORD ?? "tv_dev_pw";
-const INGEST_TOKEN = process.env.INGEST_HTTP_TOKEN ?? "";
+const INGEST_USER = process.env.MQTT_INGEST_USERNAME ?? "svc-ingest";
+const INGEST_PASSWORD = process.env.MQTT_INGEST_PASSWORD ?? "ingest_dev_pw";
+
+const cfg = loadSiteConfig();
+const AIRPORT = cfg.site.code;
+// DD.06 MAIN_B = ACCESSIBLE zone (single toilet, device SN-A1:C1 in template)
+const DISPLAY_CODE = "DD.06";
+const DISPLAY_TOPIC = displayTopic(DISPLAY_CODE);
+const DEVICE_ID = "SN-A1";
+const TELEMETRY_TOPIC = telemetryTopic(AIRPORT, DEVICE_ID);
 
 let failures = 0;
 function check(name: string, ok: boolean, extra = "") {
@@ -47,31 +62,62 @@ function connectAs(
   });
 }
 
-function nextMessage(
+function collect(
   client: MqttClient,
-  matchTopic: string,
+  topic: string,
   timeoutMs: number,
+): Promise<string[]> {
+  return new Promise((resolve) => {
+    const acc: string[] = [];
+    const handler = (t: string, payload: Buffer) => {
+      if (t === topic) acc.push(payload.toString());
+    };
+    client.on("message", handler);
+    setTimeout(() => {
+      client.removeListener("message", handler);
+      resolve(acc);
+    }, timeoutMs);
+  });
+}
+
+function waitFor(
+  client: MqttClient,
+  topic: string,
+  timeoutMs: number,
+  match: (payload: string) => boolean,
 ): Promise<string | null> {
   return new Promise((resolve) => {
+    const handler = (t: string, payload: Buffer) => {
+      if (t !== topic) return;
+      const text = payload.toString();
+      if (match(text)) {
+        clearTimeout(timer);
+        client.removeListener("message", handler);
+        resolve(text);
+      }
+    };
     const timer = setTimeout(() => {
       client.removeListener("message", handler);
       resolve(null);
     }, timeoutMs);
-    const handler = (topic: string, payload: Buffer) => {
-      if (topic === matchTopic) {
-        clearTimeout(timer);
-        client.removeListener("message", handler);
-        resolve(payload.toString());
-      }
-    };
     client.on("message", handler);
   });
 }
 
-async function main() {
-  console.log(`smoke: broker=${HOST} app=${APP}`);
+const telemetry = (occupied: boolean) =>
+  JSON.stringify({
+    deviceId: DEVICE_ID,
+    ts: Date.now(),
+    fw: "smoke-test",
+    stalls: [{ id: "C1", occupied }],
+  });
 
-  // 1. authn — unknown user must be rejected
+async function main() {
+  console.log(
+    `smoke: broker=${HOST} site=${AIRPORT} display=${DISPLAY_CODE} device=${DEVICE_ID}`,
+  );
+
+  // 1. authn
   try {
     await connectAs("intruder", "nope", `smoke-bad-${Date.now()}`);
     check("authn: unknown user rejected", false);
@@ -79,102 +125,126 @@ async function main() {
     check("authn: unknown user rejected", true);
   }
 
-  // 2. ACL — iot must not receive display snapshots. With deny_action=ignore
-  // the SUBACK may still read success, so assert on delivery instead: the
-  // worker republishes snapshots every few seconds; nothing must arrive.
+  // 2. ACL — iot must not receive display snapshots
   const iot = await connectAs("iot", IOT_PASSWORD, `smoke-iot-${Date.now()}`);
   await new Promise<void>((resolve) => {
     iot.subscribe("angkasapura/v1/display/#", { qos: 1 }, () => resolve());
   });
-  const leaked = await nextMessage(
-    iot,
-    "angkasapura/v1/display/DD.06",
-    7000,
-  );
-  check("ACL: iot receives no display snapshots", leaked === null);
 
-  // 3+4. tv receives retained snapshot; tv publish must not be delivered
+  // 3. fresh tv subscriber receives the retained display snapshot
   const tv = await connectAs("tv", TV_PASSWORD, `smoke-tv-${Date.now()}`);
-  const retainedPromise = nextMessage(
+  const retainedPromise = waitFor(
     tv,
-    "angkasapura/v1/display/DD.06",
+    DISPLAY_TOPIC,
     6000,
+    (p) => {
+      try {
+        return JSON.parse(p).code === DISPLAY_CODE;
+      } catch {
+        return false;
+      }
+    },
   );
   await new Promise<void>((resolve) => {
-    tv.subscribe("angkasapura/v1/display/#", { qos: 1 }, () => resolve());
+    tv.subscribe(DISPLAY_TOPIC, { qos: 1 }, () => resolve());
   });
   const retained = await retainedPromise;
-  check(
-    "retained snapshot delivered to tv",
-    retained !== null && (JSON.parse(retained) as { code?: string }).code === "DD.06",
-  );
+  check("retained display snapshot delivered to fresh tv", retained !== null);
 
-  // tv publish probe: publish to an unused display topic, then subscribe on a
-  // second tv client — a leak would deliver the message, deny delivers nothing.
+  const leaked = await collect(iot, DISPLAY_TOPIC, 1200);
+  check("ACL: iot receives no display snapshots", leaked.length === 0);
+
+  // 4. ACL — tv publish denied
   const probeTopic = "angkasapura/v1/display/SMOKE.TV-PROBE";
   const tv2 = await connectAs("tv", TV_PASSWORD, `smoke-tv2-${Date.now()}`);
-  const probePromise = nextMessage(tv2, probeTopic, 1500);
+  const probePromise = collect(tv2, probeTopic, 1500);
   await new Promise<void>((resolve) => {
     tv2.subscribe(probeTopic, { qos: 1 }, () => resolve());
   });
   tv.publish(probeTopic, "hacked", { qos: 1 });
   const probe = await probePromise;
-  check("ACL: tv publish denied (no delivery)", probe === null);
+  check("ACL: tv publish denied (no delivery)", probe.length === 0);
 
-  // 5. pipeline — HTTP ingest → worker → DB → retained snapshot update.
-  // Robust against background republishes (staleness sweeps): establish a
-  // known-free baseline first, then occupy it and collect all messages in the
-  // window, asserting one of them carries available === 0.
-  const ingest = async (occupied: boolean) =>
-    fetch(`${APP}/api/ingest/telemetry`, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-ingest-token": INGEST_TOKEN,
-      },
-      body: JSON.stringify({
-        deviceId: "SN-A1",
-        stalls: [{ id: "C1", occupied }],
-      }),
-    });
+  // 5. pipeline — retained telemetry drives an updated retained snapshot,
+  // observed by a FRESH subscriber (no prior state, no DB involved)
+  const mainBAvailable = (p: string) => {
+    try {
+      return (JSON.parse(p) as { mainB?: { available?: number } }).mainB
+        ?.available;
+    } catch {
+      return undefined;
+    }
+  };
+  const waitAvail = (want: number) => {
+    const fresh = waitFor(
+      tv,
+      DISPLAY_TOPIC,
+      8000,
+      (p) => mainBAvailable(p) === want,
+    );
+    return fresh;
+  };
 
-  const collect = (
-    client: MqttClient,
-    topic: string,
-    timeoutMs: number,
-  ): Promise<string[]> =>
-    new Promise((resolve) => {
-      const acc: string[] = [];
-      setTimeout(() => {
-        client.removeListener("message", handler);
-        resolve(acc);
-      }, timeoutMs);
-      const handler = (t: string, payload: Buffer) => {
-        if (t === topic) acc.push(payload.toString());
-      };
-      client.on("message", handler);
-    });
+  let expectNext = waitAvail(1); // ensure free baseline
+  iot.publish(TELEMETRY_TOPIC, telemetry(false), { qos: 1, retain: true });
+  check("baseline (available=1) reachable", (await expectNext) !== null);
 
-  await ingest(false); // establish free baseline (1/1)
-  await collect(tv, "angkasapura/v1/display/DD.06", 1500);
+  expectNext = waitAvail(0);
+  iot.publish(TELEMETRY_TOPIC, telemetry(true), { qos: 1, retain: true });
+  check(
+    "retained telemetry → aggregator → updated display snapshot",
+    (await expectNext) !== null,
+  );
 
-  const ingestRes = await ingest(true);
-  const ingestJson = (await ingestRes.json()) as { ok?: boolean };
-  check("http ingest accepted", ingestJson.ok === true);
-
-  const messages = await collect(tv, "angkasapura/v1/display/DD.06", 7000);
-  const sawZero = messages.some((payload) => {
-    const snap = JSON.parse(payload) as { mainB?: { available?: number } };
-    return snap.mainB?.available === 0;
+  // 6. retained recovery — a NEW subscriber gets the last telemetry from EMQX
+  const ing = await connectAs(
+    INGEST_USER,
+    INGEST_PASSWORD,
+    `smoke-ing-${Date.now()}`,
+  );
+  const retainedTelemetry = waitFor(
+    ing,
+    TELEMETRY_TOPIC,
+    4000,
+    (p) => {
+      try {
+        return JSON.parse(p).deviceId === DEVICE_ID;
+      } catch {
+        return false;
+      }
+    },
+  );
+  await new Promise<void>((resolve) => {
+    ing.subscribe(TELEMETRY_TOPIC, { qos: 1 }, () => resolve());
   });
-  check("worker published updated snapshot via MQTT", sawZero);
+  check(
+    "retained telemetry replayed to fresh subscriber (recovery source)",
+    (await retainedTelemetry) !== null,
+  );
 
-  // restore: difabel free again
-  await ingest(false);
+  // 7. aggregator heartbeat retained
+  const statusPromise = waitFor(
+    ing,
+    AGGREGATOR_STATUS_TOPIC,
+    4000,
+    (p) => p === "online",
+  );
+  await new Promise<void>((resolve) => {
+    ing.subscribe(AGGREGATOR_STATUS_TOPIC, { qos: 1 }, () => resolve());
+  });
+  check(
+    "aggregator heartbeat retained online",
+    (await statusPromise) !== null,
+  );
+
+  // restore baseline: difabel free again
+  iot.publish(TELEMETRY_TOPIC, telemetry(false), { qos: 1, retain: true });
+  await new Promise((r) => setTimeout(r, 800));
 
   iot.end(true);
   tv.end(true);
   tv2.end(true);
+  ing.end(true);
 
   if (failures > 0) {
     console.error(`smoke: ${failures} failure(s)`);

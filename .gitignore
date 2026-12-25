@@ -34,6 +34,9 @@ yarn-error.log*
 .env*
 !.env.example
 
+# per-machine site config (copy from config/site.example.json)
+config/site.json
+
 # generated prisma client
 /src/generated/
 

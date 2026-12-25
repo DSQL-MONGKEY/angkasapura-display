@@ -1,44 +1,34 @@
 import { connection } from "next/server";
-import { prisma } from "@/lib/prisma";
+import { listDisplays, siteConfigPath } from "@/lib/site-config";
 
 export const instant = false;
 
 export default async function Home() {
-  // Always request-time: reflects current DB contents.
   await connection();
-  let displays: Array<{ code: string; terminalId: string; floorId: string }> = [];
-  let dbError = false;
-  try {
-    displays = await prisma.display.findMany({
-      select: { code: true, terminalId: true, floorId: true },
-      orderBy: { code: "asc" },
-    });
-  } catch {
-    dbError = true;
-  }
+  const displays = listDisplays();
 
   return (
     <main className="mx-auto flex min-h-screen max-w-3xl flex-col justify-center gap-6 px-8 py-16">
       <div>
         <h1 className="text-3xl font-extrabold">Angkasapura Display</h1>
         <p className="mt-2 text-white/70">
-          Smart toilet telemetry signage. Kiosk screens live under{" "}
+          Smart toilet telemetry signage — realtime dari broker MQTT (retained
+          state), tanpa database. Kiosk:{" "}
           <code className="rounded bg-white/10 px-1.5 py-0.5">/tv/&lt;code&gt;?token=…</code>
         </p>
       </div>
 
       <section className="rounded-xl border border-white/15 bg-white/5 p-6">
         <h2 className="text-lg font-bold">Configured displays</h2>
-        {dbError ? (
+        <p className="mt-1 text-xs text-white/50">
+          sumber: <code>{siteConfigPath()}</code>
+        </p>
+        {displays.length === 0 ? (
           <p className="mt-3 text-white/60">
-            Database not reachable. Start it with{" "}
-            <code className="rounded bg-white/10 px-1.5 py-0.5">docker compose up -d postgres emqx</code>{" "}
-            then run <code className="rounded bg-white/10 px-1.5 py-0.5">bun run db:migrate</code>.
-          </p>
-        ) : displays.length === 0 ? (
-          <p className="mt-3 text-white/60">
-            No displays yet. Seed with{" "}
-            <code className="rounded bg-white/10 px-1.5 py-0.5">bun run db:seed</code>.
+            Site config tidak ditemukan/tidak valid. Salin{" "}
+            <code className="rounded bg-white/10 px-1.5 py-0.5">config/site.example.json</code>{" "}
+            ke <code className="rounded bg-white/10 px-1.5 py-0.5">config/site.json</code>{" "}
+            lalu jalankan <code className="rounded bg-white/10 px-1.5 py-0.5">bun run config:check</code>.
           </p>
         ) : (
           <ul className="mt-3 space-y-2">

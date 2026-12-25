@@ -1,133 +1,120 @@
-# IoT Integration — Kontrak MQTT
+# IoT Integration — Kontrak MQTT (tanpa database)
 
-> Dokumen untuk tim firmware/perangkat IoT. Aplikasi display **hanya menampilkan**
-> telemetry yang dipublikasikan sensor ke broker EMQX; mapping perangkat→stall
-> dilakukan di database oleh operator.
+> Dokumen untuk tim firmware/perangkat IoT. EMQX adalah satu-satunya penyimpan
+> state: semua data yang dibutuhkan layar disimpan sebagai **retained message**
+> di broker. Tidak ada database, tidak ada worker yang menulis ke DB.
 
 ## 1. Broker
 
 | Item | Nilai |
 |---|---|
-| Broker | EMQX 5.x (docker-compose, service `emqx`) |
+| Broker | EMQX 5.x (container `docker compose up -d emqx` di mini-PC) |
 | TCP (perangkat) | `mqtt://<mini-pc>:1883` |
-| WebSocket (TV/kiosk) | `ws://<mini-pc>:8083/mqtt` |
-| Dashboard (host only) | `http://<mini-pc>:18083` |
-| Auth | username/password (built-in database, di-bootstrap dari `deploy/emqx/auth-bootstrap.csv`) |
+| WebSocket (TV) | `ws://<mini-pc>:8083/mqtt` |
+| Dashboard | `127.0.0.1:18083` (host-only — akses via SSH tunnel) |
+| Auth | username/password (built-in database, bootstrap dari `deploy/emqx/auth-bootstrap.csv`) |
 | QoS | 1 |
 
-User yang tersedia:
+User:
 
-| User | Dipakai oleh | Hak |
+| User | Dipakai oleh | Hak (ACL `deploy/emqx/acl.conf`) |
 |---|---|---|
-| `iot` | sensor node | **publish saja** ke topik telemetry & status miliknya |
-| `tv` | browser kiosk | **subscribe saja** `angkasapura/v1/display/#` |
-| `svc-ingest` | ingest worker | subscribe semua telemetry, publish snapshot display |
-
-Authorization bersumber dari `deploy/emqx/acl.conf` (deny-all default).
+| `iot` | sensor node | **publish saja** ke `angkasapura/v1/toilet/+/+/telemetry` dan `.../status` |
+| `tv` | browser kiosk | **subscribe saja** ke `angkasapura/v1/display/#` |
+| `svc-ingest` | aggregator (server) | subscribe semua telemetri & publish `display/#` (superuser internal) |
 
 ## 2. Topik
 
 ```
-angkasapura/v1/toilet/{airport}/{deviceId}/telemetry   ← sensor → broker (QoS1)
-angkasapura/v1/toilet/{airport}/{deviceId}/status      ← sensor → broker (retained, birth + LWT)
-angkasapura/v1/display/{displayCode}                   ← ingest worker → broker (retained)
-angkasapura/v1/ingest/status                           ← worker (retained, health)
+angkasapura/v1/toilet/{airport}/{deviceId}/telemetry   sensor → broker  (QoS1, RETAINED)
+angkasapura/v1/toilet/{airport}/{deviceId}/status      sensor → broker  (QoS1, RETAINED, birth+LWT)
+angkasapura/v1/display/{displayCode}                   aggregator → broker (QoS1, RETAINED)
+angkasapura/v1/aggregator/status                       aggregator (retained, online/offline)
 ```
 
-- `{airport}` = kode bandara di database (seed: `SHIA`).
-- `{deviceId}` = ID perangkat unik (contoh `SN-M1`); harus sama dengan `SensorDevice.id` di database.
-- `{displayCode}` = kode display (contoh `DD.06`).
+- `{airport}` = kode site di `site.json` (contoh `SHIA`).
+- `{deviceId}` = ID unik node sensor (harus terdaftar di `site.json`).
+- `{displayCode}` = `DD.06`, `DD.07`, `DD.08` (dari `site.json`).
 
-## 3. Payload telemetry
-
-Satu pesan berisi **snapshot lengkap seluruh bacaan sensor** (bukan delta).
-Kirim dengan interval 2–10 detik atau saat ada perubahan.
+## 3. Payload telemetry (WAJIB retained)
 
 ```jsonc
-// topic: angkasapura/v1/toilet/SHIA/SN-M1/telemetry
+// topic: angkasapura/v1/toilet/SHIA/SN-M1/telemetry   (retain = true!)
 {
-  "deviceId": "SN-M1",          // wajib, harus sama dengan topik
-  "ts": 1766589600000,          // epoch ms (opsional)
-  "fw": "1.2.0",                // versi firmware (opsional)
-  "stalls": [                   // kubikel/seat toilet
-    { "id": "C1", "occupied": false },
-    { "id": "C2", "occupied": true }
-  ],
-  "urinals": [                  // urinal (opsional, hanya zona pria)
-    { "id": "U1", "occupied": false }
-  ],
-  "battery": 3.87,              // volt (opsional)
-  "rssi": -58                   // dBm (opsional)
+  "deviceId": "SN-M1",          // wajib = {deviceId} di topik
+  "ts": 1766589600000,          // WAJIB — epoch ms saat pembacaan; menentukan status basi
+  "fw": "1.2.0",                // opsional
+  "stalls":  [ { "id": "C1", "occupied": false }, { "id": "C2", "occupied": true } ],
+  "urinals": [ { "id": "U1", "occupied": false } ],  // opsional (zona pria)
+  "battery": 3.87,              // opsional
+  "rssi": -58                   // opsional
 }
 ```
 
-Validasi: `zod` (`src/domain/telemetry.ts`). Field tidak dikenal diabaikan.
-Bacaan dengan `id` yang tidak ter-mapping di database akan dicatat sebagai
-`unmatched` di log worker dan diabaikan.
+**Aturan penting:**
 
-### Aturan mapping label
+1. **`retain: true` wajib** — broker menyimpan pesan terakhir per device. TV
+   dan aggregator yang baru connect/reconnect langsung menerimanya (ini juga
+   mekanisme fallback saat koneksi putus).
+2. **`ts` wajib** — dipakai untuk deteksi data basi: bila `now - ts >
+   ZONE_STALE_MS` (default 5 menit) zona tampil amber. Karena retained lama
+   akan diputar ulang ke subscriber baru, `ts` adalah satu-satunya penanda umur.
+3. **Snapshot lengkap per pesan** (bukan delta); label harus sama dengan yang
+   dipetakan di `site.json` (`"deviceId:label"`), misal `"SN-M1:C1"`.
+4. Kirim tiap 2–10 detik atau saat ada perubahan.
 
-- `stalls[].id` ↔ kolom `Stall.label` milik perangkat tersebut
-  (`Stall.sensorDeviceId = deviceId`).
-- Label konvensional: `C1..Cn` = kubikel, `U1..Un` = urinal, tapi label apa pun
-  yang konsisten antara firmware dan database diperbolehkan.
-- `occupied: true` = terisi/pakai, `false` = tersedia.
-
-## 4. Status perangkat (birth/LWT)
-
-Sensor **wajib** menyetel Last Will & Testament saat CONNECT:
+## 4. Status perangkat (birth/LWT, retained)
 
 ```jsonc
-// topic: angkasapura/v1/toilet/SHIA/SN-M1/status
-"online"    // birth message — publish retained saat connect
-"offline"   // LWT — broker publish retained saat koneksi putih tak wajar
+// topic: angkasapura/v1/toilet/SHIA/SN-M1/status   (retain = true)
+"online"    // publish retained saat connect
+"offline"   // LWT — broker publish retained saat koneksi putus
 ```
 
-Worker menandai `SensorDevice.online` dari pesan ini. Ketika perangkat berhenti
-mengirim telemetry lebih lama dari `ZONE_STALE_MS` (default 5 menit), zona yang
-terdampak ditampilkan **amber** pada TV (status data basi).
+Device dengan status `offline` → seluruh zona yang dilayaninya dianggap basi
+(amber). Ini melengkapi cek `ts`.
 
-## 5. Sequence
+## 5. Alur data (di dalam mini-PC)
 
 ```
-Sensor                         EMQX                    Worker                     TV (Fully Kiosk)
-  │  CONNECT + LWT offline       │                        │                           │
-  │  PUBLISH status "online"     │                        │                           │
-  │  PUBLISH telemetry ─────────▶│ ──▶ (ingest worker subscribe toilet/#)             │
-  │                              │        validate zod → update stalls    │          │
-  │                              │        recompute zone availability     │          │
-  │                              │        upsert TelemetryEvent           │          │
-  │                              │        publish retained display/DD.06 ─┼─────────▶│ (ws :8083)
-  │                              │                                        │          │ UI animasi tanpa reload
+Sensor ──(retained telemetry/status)──▶ EMQX ◀──(retained)── aggregator (in-memory, PM2)
+                                           ▲                 └─ publish retained display/{code}
+                                           │
+TV Fully Kiosk ◀──ws subscribe display/{code}──┘
+  ├─ live: snapshot baru tiap perubahan
+  ├─ WS putus: state terakhir tetap tampil (dot amber)
+  ├─ reconnect: broker kirim retained → pulih otomatis
+  └─ reload saat broker mati: snapshot terakhir dari cache localStorage
 ```
 
-Fallback: bila WebSocket TV ke broker putus, TV otomatis polling
-`GET /api/display/{code}?token=…` tiap 5 detik (React Query) dan kembali ke MQTT
-saat koneksi pulih. Tidak pernah ada reload halaman.
+Aggregator tidak menyimpan disk apa pun; bila di-restart ia subscribe ulang dan
+seluruh state device kembali dari retained EMQX.
 
-## 6. Checklist onboarding perangkat baru
+## 6. Onboarding perangkat baru
 
-1. Operator membuat `SensorDevice` (id = deviceId firmware) dan stall-stall-nya
-   (label + zona) di database — contoh via `prisma/seed.ts` atau SQL.
-2. Firmware dikonfigurasi: broker `mqtt://<mini-pc>:1883`, user `iot`,
-   `deviceId` sesuai database, LWT ke topik status.
-3. Verifikasi: jalankan `bun scripts/smoke-mqtt.ts` (smoke test penuh) dan
-   amati log worker (`docker compose logs -f worker`).
+1. Tambahkan alamat stall device ke zona di **`/etc/angkasapura-display/site.json`**
+   (atau `config/site.json` saat dev), misal `"SN-M3:C1"`.
+2. Validasi: `bun run config:check`.
+3. Restart aggregator: `pm2 restart asdp-aggregator` (app tidak perlu restart).
+4. Firmware: broker `mqtt://<mini-pc>:1883`, user `iot`, `deviceId` sesuai
+   site.json, `retain=true` pada telemetry & status, LWT `offline`, `ts` wajib.
+5. Verifikasi: `pm2 logs asdp-aggregator` (tidak ada "unknown device") dan
+   dashboard EMQX (Monitoring → Clients).
 
-## 7. Simulasi tanpa perangkat
+## 7. Simulasi & uji tanpa perangkat
 
-`bun run sim` mempublikasikan telemetry untuk seluruh layout seed (toggle
-acak). Dipakai untuk demo/uji TV sebelum sensor asli terpasang; di produksi
-jalankan via `docker compose --profile sim up simulator`.
+```bash
+bun run sim              # simulator semua device dari site.json (publish retained)
+bun scripts/smoke-mqtt.ts  # acceptance: authn, ACL, retained delivery, alur pipeline, recovery
+```
 
 ## 8. Contoh firmware (pseudocode ESP32)
 
 ```cpp
-const char* TOPIC = "angkasapura/v1/toilet/SHIA/SN-M1";
-// CONNECT
-mqtt.setWill(String(TOPIC) + "/status", 1, true, "offline");
-mqtt.connect("SN-M1", "iot", IOT_PASSWORD);
-mqtt.publish(String(TOPIC) + "/status", "online", true, 1);
-// loop tiap 5s
-mqtt.publish(String(TOPIC) + "/telemetry", buildSnapshotJson(), false, 1);
+const char* TOPIC = "angkasapura/v1/toilet/SHIA/SN-M3";
+mqtt.setWill(String(TOPIC) + "/status", 1, true, "offline");     // LWT retained
+mqtt.connect("SN-M3", "iot", IOT_PASSWORD);                       // clientId unik!
+mqtt.publish(String(TOPIC) + "/status", "online", true, 1);      // birth retained
+// loop tiap 5 detik:
+mqtt.publish(String(TOPIC) + "/telemetry", buildSnapshotJson(), true, 1); // retain=true
 ```

@@ -1,0 +1,133 @@
+{
+  "site": {
+    "code": "SHIA",
+    "airportTitle": "Soekarno-Hatta",
+    "airportSubtitle": "International Airport",
+    "tagline": "Serving Excellence"
+  },
+  "zones": [
+    {
+      "id": "MALE",
+      "kind": "MALE",
+      "nameId": "Toilet Pria",
+      "nameEn": "Male Restroom",
+      "cubicles": [
+        "SN-M1:C1", "SN-M1:C2", "SN-M1:C3", "SN-M1:C4",
+        "SN-M2:C5", "SN-M2:C6", "SN-M2:C7", "SN-M2:C8"
+      ],
+      "urinals": [
+        "SN-M1:U1", "SN-M1:U2", "SN-M1:U3", "SN-M1:U4", "SN-M1:U5",
+        "SN-M2:U6", "SN-M2:U7", "SN-M2:U8", "SN-M2:U9"
+      ]
+    },
+    {
+      "id": "FEMALE",
+      "kind": "FEMALE",
+      "nameId": "Toilet Wanita",
+      "nameEn": "Female Restroom",
+      "cubicles": [
+        "SN-F1:C1", "SN-F1:C2", "SN-F1:C3", "SN-F1:C4", "SN-F1:C5", "SN-F1:C6",
+        "SN-F2:C7", "SN-F2:C8", "SN-F2:C9", "SN-F2:C10", "SN-F2:C11", "SN-F2:C12"
+      ],
+      "urinals": []
+    },
+    {
+      "id": "FEMALE-W",
+      "kind": "FEMALE",
+      "nameId": "Toilet Wanita Barat",
+      "nameEn": "West Female Restroom",
+      "cubicles": [
+        "SN-FL1:C1", "SN-FL1:C2", "SN-FL1:C3", "SN-FL1:C4",
+        "SN-FL1:C5", "SN-FL1:C6", "SN-FL1:C7", "SN-FL1:C8"
+      ],
+      "urinals": []
+    },
+    {
+      "id": "ACCESSIBLE",
+      "kind": "ACCESSIBLE",
+      "nameId": "Toilet Difabel",
+      "nameEn": "Accessible Restroom",
+      "cubicles": ["SN-A1:C1"],
+      "urinals": []
+    },
+    {
+      "id": "FAMILY",
+      "kind": "FAMILY",
+      "nameId": "Toilet Keluarga",
+      "nameEn": "Family Restroom",
+      "cubicles": ["SN-FAM1:C1"],
+      "urinals": []
+    },
+    {
+      "id": "NURSERY",
+      "kind": "NURSERY",
+      "nameId": "Ruang Laktasi",
+      "nameEn": "Nursery Restroom",
+      "cubicles": ["SN-N1:C1"],
+      "urinals": []
+    }
+  ],
+  "displays": [
+    {
+      "code": "DD.06",
+      "token": "dev-token-dd06",
+      "titleId": "INFORMASI\nKETERSEDIAAN TOILET",
+      "titleEn": "Restroom Availability Information",
+      "terminalId": "Terminal Domestik",
+      "terminalEn": "Domestic Terminal",
+      "floorId": "Lantai 2",
+      "floorEn": "2nd Floor",
+      "slots": {
+        "MAIN_A": "MALE",
+        "MAIN_B": "ACCESSIBLE",
+        "FAC_1": "FAMILY",
+        "FAC_2": "NURSERY"
+      },
+      "nearest": {
+        "LEFT": { "walkMinutes": 5, "female": "FEMALE-W", "male": "MALE", "accessible": "ACCESSIBLE" },
+        "RIGHT": { "walkMinutes": 5, "female": "FEMALE", "male": "MALE", "accessible": "ACCESSIBLE" }
+      }
+    },
+    {
+      "code": "DD.07",
+      "token": "dev-token-dd07",
+      "titleId": "INFORMASI\nKETERSEDIAAN TOILET",
+      "titleEn": "Restroom Availability Information",
+      "terminalId": "Terminal Domestik",
+      "terminalEn": "Domestic Terminal",
+      "floorId": "Lantai 2",
+      "floorEn": "2nd Floor",
+      "slots": {
+        "MAIN_A": "FEMALE",
+        "MAIN_B": "NURSERY",
+        "FAC_1": "ACCESSIBLE",
+        "FAC_2": "FAMILY"
+      },
+      "nearest": {
+        "LEFT": { "walkMinutes": 5, "female": "FEMALE-W", "male": "MALE", "accessible": "ACCESSIBLE" },
+        "RIGHT": { "walkMinutes": 5, "female": "FEMALE", "male": "MALE", "accessible": "ACCESSIBLE" }
+      }
+    },
+    {
+      "code": "DD.08",
+      "token": "dev-token-dd08",
+      "titleId": "INFORMASI\nKETERSEDIAAN TOILET",
+      "titleEn": "Restroom Availability Information",
+      "terminalId": "Terminal Domestik",
+      "terminalEn": "Domestic Terminal",
+      "floorId": "Lantai 2",
+      "floorEn": "2nd Floor",
+      "slots": {
+        "MAIN_A": "MALE",
+        "MAIN_B": "FEMALE",
+        "FAC_1": "ACCESSIBLE",
+        "FAC_2": "FAMILY",
+        "FAC_3": "NURSERY"
+      },
+      "nearest": {
+        "LEFT": { "walkMinutes": 5, "female": "FEMALE-W", "male": "MALE", "accessible": "ACCESSIBLE" },
+        "RIGHT": { "walkMinutes": 5, "female": "FEMALE", "male": "MALE", "accessible": "ACCESSIBLE" }
+      }
+    }
+  ]
+}

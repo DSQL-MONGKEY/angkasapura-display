@@ -1,51 +1,51 @@
-# Deployment — Debian 12 mini-pc (PM2 + Postgres native + EMQX docker)
+# Deployment — Debian (PM2 + EMQX docker, TANPA database)
 
-Deploy produksi terpasang di VM `192.168.100.124` (user `linuxuser`, repo di
-`/opt/angkasapura-display`). Arsitektur proses: **PM2** menjalankan app Next.js
-dan ingest worker; **PostgreSQL native** di host; **EMQX** tetap di Docker
-(config dari repo).
+Deploy produksi di VM `192.168.100.124` (LAN) / `100.107.164.29` (Tailscale),
+user `linuxuser`, repo di `/opt/angkasapura-display`.
 
-## 1. Stack di host
+Arsitektur: **EMQX (docker) = penyimpan state (retained)** · **PM2** menjalankan
+`asdp-app` (Next.js) dan `asdp-aggregator` (in-memory, tanpa DB) · **tidak ada
+PostgreSQL, tidak ada worker DB**.
 
-| Komponen | Cara | Status service |
-|---|---|---|
-| Node.js 22 | apt/NodeSource | — |
-| Bun | installer resmi (`/usr/bin/bun`) | — |
-| PM2 6 | npm -g | `pm2 startup systemd` + `pm2 save` → auto-start saat boot |
-| PostgreSQL 17 | apt native | `systemctl is-active postgresql` |
-| Docker 29 | get.docker.com | EMQX container `--restart unless-stopped` |
+## 1. Komponen di host
 
-## 2. Database native
+| Komponen | Cara |
+|---|---|
+| Node.js 22 + Bun (`/usr/bin/bun`) | runtime app & aggregator |
+| PM2 | `pm2 startup systemd` + `pm2 save` (auto-start saat boot) |
+| Docker | **hanya** container `emqx` dari `docker-compose.yml` |
+
+## 2. Site config (per mesin)
 
 ```bash
-sudo -u postgres psql -c "CREATE ROLE asdp LOGIN PASSWORD '<pw>'"
-sudo -u postgres createdb -O asdp angkasapura_display
+sudo mkdir -p /etc/angkasapura-display
+sudo cp config/site.example.json /etc/angkasapura-display/site.json
+sudo nano /etc/angkasapura-display/site.json     # sesuaikan zona, device, display, token
+bun run config:check                              # validasi (SITE_CONFIG_PATH=/etc/angkasapura-display/site.json)
 ```
 
-`DATABASE_URL` menunjuk `localhost:5432` (listen 127.0.0.1, tidak diekspos LAN).
+Isi: `site` (nama bandara/tagline), `zones` (kind, label, daftar alamat stall
+`"deviceId:label"` + urinal), `displays` (kode, token, header, slot kartu,
+nearest kiri/kanan + menit). **Satu file yang sama** dipakai app (token kiosk),
+aggregator (agregasi), dan simulator. Edit file → restart aggregator saja
+(`pm2 restart asdp-aggregator`); app membaca per-request (tanpa rebuild).
 
 ## 3. Kode & build
 
 ```bash
 cd /opt/angkasapura-display
-git stash push -m vm-local && git pull && git stash drop   # buang churn lokal dulu
-bun install                      # JANGAN --frozen-lockfile di VM: bun.lock bisa
-git checkout -- bun.lock         # berubah karena resolusi platform linux —
-                                 # restore lock kanonik agar pull berikutnya mulus
-bun run db:generate
+git pull
+bun install && git checkout -- bun.lock   # lockfile bisa berubah karena platform — restore agar pull berikutnya mulus
 bun run build
-bun run db:deploy    # prisma migrate deploy
-bun run db:seed      # sekali di awal (reset + data awal)
 ```
 
-## 4. Kredensial
+## 4. Kredensial (`.env` VM + `deploy/emqx/auth-bootstrap.csv`)
 
-`/opt/angkasapura-display/.env` (chmod 600, tidak pernah di-commit):
-DATABASE_URL, password EMQX (`MQTT_*`), `INGEST_HTTP_TOKEN`, dan token kiosk
-`DISPLAY_DD06_TOKEN` / `DD07` / `DD08`. Generate dengan
-`openssl rand -hex 16`. File `deploy/emqx/auth-bootstrap.csv` memakai password
-EMQX yang sama; bootstrap hanya berlaku untuk user baru — ganti via dashboard
-untuk rotasi.
+- `.env`: `MQTT_INGEST_URL`, `MQTT_INGEST_USERNAME/PASSWORD`, `MQTT_TV_*`,
+  `MQTT_IOT_*`, `MQTT_WS_PORT`, `ZONE_STALE_MS` (opsional `SITE_CONFIG_PATH`).
+- `deploy/emqx/auth-bootstrap.csv`: user `svc-ingest` (aggregator), `iot`
+  (sensor), `tv` (TV) — password sama dengan `.env`. Bootstrap hanya untuk
+  user baru; rotasi via dashboard untuk user yang sudah ada.
 
 ## 5. EMQX (docker)
 
@@ -54,51 +54,51 @@ cd /opt/angkasapura-display
 docker compose up -d emqx
 ```
 
-Port: `1883` (sensor) & `8083` (TV WebSocket) di-expose ke LAN;
-dashboard `18083` hanya `127.0.0.1`.
+Port: `1883` & `8083` di LAN; dashboard `127.0.0.1:18083` (akses remote:
+`ssh -L 18083:127.0.0.1:18083 linuxuser@<vm>` → http://localhost:18083).
 
-## 6. PM2
+## 6. PM2 (app + aggregator)
 
 ```bash
 cd /opt/angkasapura-display
-pm2 start ecosystem.config.cjs
+mkdir -p logs
+pm2 start ecosystem.config.cjs      # asdp-app (PORT 3001) + asdp-aggregator (bun)
 pm2 save
-pm2 startup systemd -u linuxuser --hp /home/linuxuser   # jalankan sekali + sudo
-pm2 save
+pm2 startup systemd -u linuxuser --hp /home/linuxuser   # sekali + sudo
 ```
 
-| Proses | Fungsi |
-|---|---|
-| `asdp-app` | `next start`, **PORT=3001** (lihat catatan port di bawah) |
-| `asdp-worker` | ingest MQTT → DB → publish retained snapshot (bun) |
+Operasional: `pm2 status` · `pm2 logs asdp-aggregator` · `pm2 logs asdp-app` ·
+`pm2 restart asdp-app asdp-aggregator`.
 
-Operasional: `pm2 status` · `pm2 logs asdp-worker` · `pm2 restart asdp-app`.
-
-> **Catatan port**: app berjalan di **3001** karena port 3000 dipegang proses
-> `next-server` v16.2.2 (orphan 5 hari, di luar PM2) milik pemilik VM. Setelah
-> 3000 dibebaskan: ubah `PORT` di `ecosystem.config.cjs` → `pm2 restart asdp-app`.
+> PORT 3001 karena port 3000 dipegang proses lain di VM ini; ubah `PORT` di
+> `ecosystem.config.cjs` bila 3000 tersedia.
 
 ## 7. Kiosk TV (Fully Kiosk)
 
 ```
-http://192.168.100.124:3001/tv/DD.06?token=<DD06>   # Pria–Difabel
-http://192.168.100.124:3001/tv/DD.07?token=<DD07>   # Wanita–Nursery
-http://192.168.100.124:3001/tv/DD.08?token=<DD08>   # Gabungan (referensi)
+http://<mini-pc>:3001/tv/DD.06?token=<token DD.06>
+http://<mini-pc>:3001/tv/DD.07?token=<token DD.07>
+http://<mini-pc>:3001/tv/DD.08?token=<token DD.08>
 ```
 
-Token asli ada di `.env` VM. Set TV: lock portrait, start-on-boot — **tanpa**
-auto-reload halaman (app self-healing).
+Token ada di `site.json`. TV cukup subscribe retained `display/{code}` via
+WebSocket EMQX — tidak ada polling API. Saat broker mati, layar mempertahankan
+data terakhir (dot amber); setelah broker hidup, retained langsung masuk.
 
 ## 8. Acceptance & operasional
 
 ```bash
 cd /opt/angkasapura-display
 curl localhost:3001/api/health
-APP_BASE_URL=http://localhost:3001 bun scripts/smoke-mqtt.ts   # harus 6/6
+bun scripts/smoke-mqtt.ts        # 8 pemeriksaan (authn, ACL, pipeline retained, recovery, heartbeat)
+bun run sim                      # opsional: simulator device (demo)
 ```
 
-Backup DB: `sudo -u postgres pg_dump angkasapura_display > backup.sql`.
-Update versi: `git pull && bun install && bun run build && pm2 restart asdp-app`.
-
-> Sampai sensor asli terpasang, seluruh zona tampil **amber** (status data basi
-> — desain yang disengaja). Untuk demo, jalankan simulator: `bun run sim`.
+- Uji pemulihan: `pm2 restart asdp-aggregator` → TV tetap menampilkan data
+  (retained device diputar ulang ke aggregator, snapshot dipublish ulang);
+  `docker compose restart emqx` → dot TV amber lalu hijau saat retained masuk.
+- Tidak ada backup DB (tidak ada DB). State “tersimpan” sebagai retained di
+  volume docker `angkasapura-display_emqx-data`.
+- Perubahan konfigurasi: edit `/etc/angkasapura-display/site.json` →
+  `pm2 restart asdp-aggregator` (untuk TV yang sudah terbuka tidak perlu
+  reload — snapshot baru langsung datang; app membaca file per request).

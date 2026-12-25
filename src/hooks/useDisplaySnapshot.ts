@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { MqttClient } from "mqtt";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   DisplaySnapshotSchema,
   type DisplaySnapshot,
@@ -10,32 +9,24 @@ import {
 import { displayTopic } from "@/infra/mqtt/topics";
 
 /** Connection modes surfaced by the tiny status dot. */
-export type ConnectionMode = "connecting" | "live" | "fallback";
+export type ConnectionMode = "connecting" | "live" | "offline";
 
 /**
- * Single source of truth for the display state:
- * - MQTT (retained display topic) pushes snapshots when connected;
- * - React Query polls the REST API when MQTT is down (fallback);
- * - both write into the same query cache, so the UI never re-renders
- *   through a reload and transitions stay smooth.
+ * Display state from the MQTT broker only (no database):
+ * - live snapshots arrive on the retained `display/{code}` topic;
+ * - when the WebSocket drops, the last snapshot stays on screen (dot amber);
+ * - on reconnect the broker re-delivers the RETAINED snapshot instantly;
+ * - a reload while the broker is down falls back to the last snapshot cached
+ *   in localStorage (still amber until live again).
  */
 export function useDisplaySnapshot(args: {
   code: string;
-  token: string;
-  initialSnapshot: DisplaySnapshot;
   mqttUsername: string;
   mqttPassword: string;
   mqttWsUrl: string | null;
 }) {
-  const {
-    code,
-    token,
-    initialSnapshot,
-    mqttUsername,
-    mqttPassword,
-    mqttWsUrl,
-  } = args;
-  const queryClient = useQueryClient();
+  const { code, mqttUsername, mqttPassword, mqttWsUrl } = args;
+  const [snapshot, setSnapshot] = useState<DisplaySnapshot | null>(null);
   const [mode, setMode] = useState<ConnectionMode>("connecting");
   const modeRef = useRef<ConnectionMode>("connecting");
 
@@ -46,22 +37,21 @@ export function useDisplaySnapshot(args: {
     }
   };
 
-  const query = useQuery({
-    queryKey: ["display", code],
-    queryFn: async () => {
-      const res = await fetch(
-        `/api/display/${encodeURIComponent(code)}?token=${encodeURIComponent(token)}`,
-        { cache: "no-store" },
-      );
-      if (!res.ok) throw new Error(`display fetch failed: ${res.status}`);
-      const json: unknown = await res.json();
-      return DisplaySnapshotSchema.parse(json);
-    },
-    initialData: initialSnapshot,
-    staleTime: 10_000,
-    // While MQTT is live the retained topic is authoritative → no polling.
-    refetchInterval: () => (modeRef.current === "live" ? false : 5000),
-  });
+  // Restore the locally cached snapshot after mount (client-only; SSR-safe).
+  useEffect(() => {
+    try {
+      const cached = window.localStorage.getItem(`asdp:snapshot:${code}`);
+      if (cached) {
+        const parsed = DisplaySnapshotSchema.safeParse(JSON.parse(cached));
+        if (parsed.success) {
+          // eslint-disable-next-line react-hooks/set-state-in-effect -- client-only cache hydration
+          setSnapshot((prev) => prev ?? parsed.data);
+        }
+      }
+    } catch {
+      // ignore corrupt cache
+    }
+  }, [code]);
 
   useEffect(() => {
     let disposed = false;
@@ -89,22 +79,29 @@ export function useDisplaySnapshot(args: {
           setModeSafe("live");
           client?.subscribe(displayTopic(code), { qos: 1 });
         });
-        client.on("close", () => setModeSafe("fallback"));
-        client.on("offline", () => setModeSafe("fallback"));
-        // Browsers suppress most WS error details; the close handler drives state.
+        client.on("close", () => setModeSafe("offline"));
+        client.on("offline", () => setModeSafe("offline"));
         client.on("error", () => undefined);
         client.on("message", (_topic, payload) => {
           try {
             const parsed = DisplaySnapshotSchema.parse(
               JSON.parse(payload.toString()),
             );
-            queryClient.setQueryData(["display", code], parsed);
+            setSnapshot(parsed);
+            try {
+              window.localStorage.setItem(
+                `asdp:snapshot:${code}`,
+                JSON.stringify(parsed),
+              );
+            } catch {
+              // storage full/unavailable — live state still works
+            }
           } catch {
-            // malformed message — ignore, retained value remains
+            // malformed message — ignore, previous snapshot remains
           }
         });
       } catch {
-        setModeSafe("fallback");
+        setModeSafe("offline");
       }
     })();
 
@@ -112,7 +109,7 @@ export function useDisplaySnapshot(args: {
       disposed = true;
       client?.end(true);
     };
-  }, [code, mqttUsername, mqttPassword, mqttWsUrl, queryClient]);
+  }, [code, mqttUsername, mqttPassword, mqttWsUrl]);
 
-  return { snapshot: query.data ?? initialSnapshot, connection: mode };
+  return { snapshot, connection: mode };
 }

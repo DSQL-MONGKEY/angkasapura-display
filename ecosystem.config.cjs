@@ -1,5 +1,6 @@
-// PM2 process manager for production (app + MQTT ingest worker).
-// Postgres runs native on the host; EMQX runs as a docker container.
+// PM2 process manager for production (app + in-memory aggregator).
+// No database: EMQX (docker) retains device telemetry; the aggregator derives
+// display snapshots in memory. Site config: /etc/angkasapura-display/site.json
 // See docs/DEPLOYMENT.md.
 module.exports = {
   apps: [
@@ -21,10 +22,10 @@ module.exports = {
       merge_logs: true,
     },
     {
-      name: "asdp-worker",
-      // bun runtime for the TypeScript ingest worker
+      name: "asdp-aggregator",
+      // bun runtime for the TypeScript aggregator
       interpreter: "/usr/bin/bun",
-      script: "worker/ingest.ts",
+      script: "aggregator/index.ts",
       cwd: "/opt/angkasapura-display",
       env: {
         NODE_ENV: "production",
@@ -32,8 +33,8 @@ module.exports = {
       max_restarts: 20,
       restart_delay: 3000,
       exp_backoff_restart_delay: 200,
-      out_file: "logs/worker.out.log",
-      error_file: "logs/worker.err.log",
+      out_file: "logs/aggregator.out.log",
+      error_file: "logs/aggregator.err.log",
       time: true,
       merge_logs: true,
     },

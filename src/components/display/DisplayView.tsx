@@ -196,7 +196,7 @@ export function StatusDot({ mode }: { mode: ConnectionMode }) {
   const color =
     mode === "live"
       ? "#4ade80"
-      : mode === "fallback"
+      : mode === "offline"
         ? "var(--amber)"
         : "#f87171";
   return (

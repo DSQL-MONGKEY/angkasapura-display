@@ -18,7 +18,7 @@ export const displayTopic = (code: string) => `${TOPIC_ROOT}/display/${code}`;
 export const TELEMETRY_FILTER = `${TOPIC_ROOT}/toilet/+/+/telemetry`;
 export const DEVICE_STATUS_FILTER = `${TOPIC_ROOT}/toilet/+/+/status`;
 
-export const INGEST_STATUS_TOPIC = `${TOPIC_ROOT}/ingest/status`;
+export const AGGREGATOR_STATUS_TOPIC = `${TOPIC_ROOT}/aggregator/status`;
 
 export type DeviceTopicLeaf = "telemetry" | "status";
 

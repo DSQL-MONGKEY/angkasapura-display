@@ -14,8 +14,8 @@ export type StallReading = z.infer<typeof StallReadingSchema>;
 
 export const TelemetryPayloadSchema = z.object({
   deviceId: z.string().min(1),
-  /** Epoch milliseconds; optional, server time is used when absent. */
-  ts: z.number().int().optional(),
+  /** Epoch milliseconds — REQUIRED: drives staleness + retained replay. */
+  ts: z.number().int(),
   fw: z.string().optional(),
   stalls: z.array(StallReadingSchema).default([]),
   urinals: z.array(StallReadingSchema).default([]),

@@ -8,18 +8,11 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "worker": "bun worker/ingest.ts",
+    "aggregator": "bun aggregator/index.ts",
     "sim": "bun scripts/simulator.ts",
-    "db:generate": "prisma generate",
-    "db:migrate": "prisma migrate dev",
-    "db:deploy": "prisma migrate deploy",
-    "db:seed": "bun prisma/seed.ts",
-    "db:studio": "prisma studio"
+    "config:check": "bun scripts/check-config.ts"
   },
   "dependencies": {
-    "@prisma/adapter-pg": "^7",
-    "@prisma/client": "^7.10.1",
-    "@tanstack/react-query": "^5.108.9",
     "mqtt": "^5.18.1",
     "next": "16.5.3",
     "react": "19.3.1",
@@ -31,10 +24,8 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "dotenv": "^18.0.10",
     "eslint": "^10",
     "eslint-config-next": "16.5.3",
-    "prisma": "^7",
     "tailwindcss": "4.3.3",
     "typescript": "^5"
   },
@@ -44,8 +35,6 @@
     "unrs-resolver"
   ],
   "trustedDependencies": [
-    "@prisma/engines",
-    "prisma",
     "sharp",
     "unrs-resolver"
   ]
