@@ -45,6 +45,7 @@ TV Fully Kiosk ◀──ws subscribe display/{code}─────────�
 
 - Kontrak firmware: [`docs/IOT-INTEGRATION.md`](docs/IOT-INTEGRATION.md)
 - Deploy (PM2 + EMQX docker, tanpa DB): [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md)
+- Integrasi n8n + MQTT (Telegram flag → badge overlay): [`docs/N8N-INTEGRATION.md`](docs/N8N-INTEGRATION.md)
 
 ## Quickstart (dev)
 
@@ -110,5 +111,5 @@ src/infra/mqtt/topics.ts topik & parser
 scripts/                 simulator, smoke-mqtt, check-config
 config/                  site.example.json (template)
 deploy/emqx/             emqx.conf, acl.conf (EMQX 5), auth-bootstrap.csv (gitignored)
-docs/                    IOT-INTEGRATION.md, DEPLOYMENT.md, reference/*.png
+docs/                    IOT-INTEGRATION.md, N8N-INTEGRATION.md, DEPLOYMENT.md, reference/*.png
 ```

@@ -99,6 +99,9 @@ Aggregator subscribe `toilet-status/+/+` (retained) dan menyertakan `notice` pad
 di snapshot display; badge tampil sebagai overlay di kartu zona tanpa mengubah layout.
 Status bertahan sampai di-clear dengan `NORMAL` (retained).
 
+Konfigurasi manual n8n (Telegram bot → topic ini), kredensial, workflow, dan
+env variables: **[`docs/N8N-INTEGRATION.md`](N8N-INTEGRATION.md)**.
+
 ## 6. Alur data (di dalam mini-PC)
 
 ```
