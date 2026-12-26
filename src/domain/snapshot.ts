@@ -9,6 +9,53 @@ import { z } from "zod";
 export const ZoneStatusSchema = z.enum(["ok", "stale"]);
 export type ZoneStatus = z.infer<typeof ZoneStatusSchema>;
 
+/** Officer chat flags (Telegram/WhatsApp → n8n → MQTT status topic). */
+export const NoticeStatusSchema = z.enum(["CLEANING", "MAINTENANCE", "RENOVATION"]);
+export type NoticeStatus = z.infer<typeof NoticeStatusSchema>;
+
+export const NoticeStatusCommandSchema = z.enum([
+  "CLEANING",
+  "MAINTENANCE",
+  "RENOVATION",
+  "NORMAL",
+]);
+
+export const ZoneNoticeSchema = z.object({
+  status: NoticeStatusSchema,
+  message: z.string(),
+  updatedAt: z.string(),
+});
+export type ZoneNotice = z.infer<typeof ZoneNoticeSchema>;
+
+/** Default on-screen messages per flag (used when a publisher omits message). */
+export const NOTICE_MESSAGES: Record<NoticeStatus, string> = {
+  CLEANING: "Sorry for the inconvenience.",
+  MAINTENANCE:
+    "Out of Order. Sorry for the inconvenience. Please use the nearest restroom",
+  RENOVATION:
+    "Restroom Closed for Renovation. We apologize for the inconvenience.",
+};
+
+/** Badge label shown above the message. */
+export const NOTICE_LABELS: Record<NoticeStatus, string> = {
+  CLEANING: "CLEANING",
+  MAINTENANCE: "OUT OF ORDER",
+  RENOVATION: "RENOVATION",
+};
+
+/**
+ * Retained payload on angkasapura/v1/toilet-status/{airport}/{zoneId}.
+ * status NORMAL clears the notice.
+ */
+export const ToiletNoticePayloadSchema = z.object({
+  zoneId: z.string().optional(),
+  status: NoticeStatusCommandSchema,
+  message: z.string().optional(),
+  updatedAt: z.number().optional(),
+  source: z.string().optional(),
+});
+export type ToiletNoticePayload = z.infer<typeof ToiletNoticePayloadSchema>;
+
 export const FacilityKindSchema = z.enum([
   "MALE",
   "FEMALE",
@@ -28,6 +75,8 @@ export const ZoneStateSchema = z.object({
   urinalTotal: z.number().int().min(0).optional(),
   status: ZoneStatusSchema,
   updatedAt: z.string(),
+  /** Active officer notice (cleaning/maintenance/renovation) — badge overlay. */
+  notice: ZoneNoticeSchema.optional(),
 });
 export type ZoneState = z.infer<typeof ZoneStateSchema>;
 

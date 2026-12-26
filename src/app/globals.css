@@ -519,13 +519,60 @@ body {
   font-size: 10px;
 }
 
-/* ---------- footer ---------- */
-.footer {
-  text-align: right;
-  color: rgba(255, 255, 255, 0.55);
-  font-size: 15px;
-  letter-spacing: 0.08em;
+/* ---------- officer notice overlay (badge + message, above card content) ---------- */
+.zone-notice {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 18px;
+  text-align: center;
+  border-radius: inherit;
+  backdrop-filter: blur(5px);
+  animation: notice-in 0.35s ease-out;
 }
+
+@keyframes notice-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.zone-notice-cleaning {
+  background: rgba(13, 110, 138, 0.9);
+}
+.zone-notice-maintenance {
+  background: rgba(161, 76, 6, 0.93);
+}
+.zone-notice-renovation {
+  background: rgba(140, 26, 26, 0.93);
+}
+.zone-notice-badge {
+  font-weight: 800;
+  font-size: 14px;
+  letter-spacing: 0.14em;
+  padding: 4px 14px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(255, 255, 255, 0.75);
+  background: rgba(255, 255, 255, 0.14);
+  white-space: nowrap;
+}
+.zone-notice-msg {
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 1.35;
+  max-width: 94%;
+}
+
 /* ---------- footer ---------- */
 .footer {
   text-align: right;
@@ -695,6 +742,16 @@ body {
 .view-landscape .footer {
   font-size: 22px;
 }
+.view-landscape .zone-notice {
+  gap: 14px;
+}
+.view-landscape .zone-notice-badge {
+  font-size: 26px;
+  padding: 8px 24px;
+}
+.view-landscape .zone-notice-msg {
+  font-size: 24px;
+}
 
 /* ---------- compact overrides (540×1200) ---------- */
 .view-compact {
@@ -854,5 +911,16 @@ body {
   font-size: 7px;
 }
 .view-compact .footer {
+  font-size: 10px;
+}
+.view-compact .zone-notice {
+  gap: 5px;
+  padding: 8px 10px;
+}
+.view-compact .zone-notice-badge {
+  font-size: 10px;
+  padding: 3px 10px;
+}
+.view-compact .zone-notice-msg {
   font-size: 10px;
 }

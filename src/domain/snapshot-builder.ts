@@ -1,4 +1,4 @@
-import type { DisplaySnapshot, FacilityKind, MiniZoneState, ZoneState, ZoneStatus } from "@/domain/snapshot";
+import type { DisplaySnapshot, FacilityKind, MiniZoneState, ZoneNotice, ZoneState, ZoneStatus } from "@/domain/snapshot";
 import type { DisplayConfig, SiteConfig, ZoneConfig } from "@/domain/site-config";
 import { parseStallAddress } from "@/domain/site-config";
 
@@ -70,7 +70,11 @@ function computeZone(
   };
 }
 
-function zoneState(zone: ZoneConfig, computed: ZoneComputed): ZoneState {
+function zoneState(
+  zone: ZoneConfig,
+  computed: ZoneComputed,
+  notice?: ZoneNotice,
+): ZoneState {
   return {
     kind: zone.kind as FacilityKind,
     nameId: zone.nameId,
@@ -82,6 +86,7 @@ function zoneState(zone: ZoneConfig, computed: ZoneComputed): ZoneState {
     urinalTotal: computed.urinalTotal > 0 ? computed.urinalTotal : undefined,
     status: computed.status,
     updatedAt: new Date(Math.max(computed.updatedAtMs, 0)).toISOString(),
+    ...(notice ? { notice } : {}),
   };
 }
 
@@ -133,7 +138,7 @@ export function buildDisplaySnapshot(
   config: SiteConfig,
   code: string,
   states: DeviceStates,
-  opts: { now?: number; staleMs: number },
+  opts: { now?: number; staleMs: number; notices?: Record<string, ZoneNotice> },
 ): DisplaySnapshot | null {
   const display: DisplayConfig | undefined = config.displays.find(
     (d) => d.code === code,
@@ -141,6 +146,7 @@ export function buildDisplaySnapshot(
   if (!display) return null;
   const now = opts.now ?? Date.now();
   const staleMs = opts.staleMs;
+  const notices = opts.notices ?? {};
 
   const zoneById = new Map(config.zones.map((z) => [z.id, z]));
   const computed = new Map<string, ZoneComputed>();
@@ -151,7 +157,7 @@ export function buildDisplaySnapshot(
     if (!zoneId) return null;
     const zone = zoneById.get(zoneId);
     if (!zone) return null;
-    return zoneState(zone, computed.get(zoneId)!);
+    return zoneState(zone, computed.get(zoneId)!, notices[zoneId]);
   };
 
   const mainA = stateFor(display.slots.MAIN_A);

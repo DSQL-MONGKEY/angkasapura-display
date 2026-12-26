@@ -22,9 +22,16 @@ import {
   TelemetryPayloadSchema,
 } from "../src/domain/telemetry";
 import {
+  NOTICE_MESSAGES,
+  ToiletNoticePayloadSchema,
+  type ZoneNotice,
+} from "../src/domain/snapshot";
+import {
   AGGREGATOR_STATUS_TOPIC,
   DEVICE_STATUS_FILTER,
   TELEMETRY_FILTER,
+  TOILET_STATUS_FILTER,
+  TOPIC_ROOT,
   displayTopic,
   parseDeviceTopic,
 } from "../src/infra/mqtt/topics";
@@ -51,6 +58,9 @@ const displayByZone = displaysByZones(config);
 
 /** latest state per device (in-memory only; rebuilt from retained on connect) */
 const states: DeviceStates = {};
+/** active officer notices per zone (from retained toilet-status topics) */
+const notices: Record<string, ZoneNotice> = {};
+const zoneIds = new Set(config.zones.map((z) => z.id));
 
 const client = mqtt.connect(url, {
   username: process.env.MQTT_INGEST_USERNAME,
@@ -91,6 +101,7 @@ function publishDisplay(code: string, force = false) {
     const snapshot = buildDisplaySnapshot(config, code, states, {
       now: Date.now(),
       staleMs,
+      notices,
     });
     if (!snapshot) return;
     // change detection without generatedAt (keeps sweep quiet)
@@ -123,7 +134,43 @@ function scheduleForDevice(deviceId: string) {
 
 /* ---------- inbound messages ---------- */
 
+/**
+ * Officer notice topic: angkasapura/v1/toilet-status/{airport}/{zoneId}
+ * payload: { status: CLEANING|MAINTENANCE|RENOVATION|NORMAL, message?, ... }
+ * NORMAL removes the notice.
+ */
+function handleNotice(topic: string, raw: string) {
+  const parts = topic.split("/");
+  if (parts.length !== 5 || parts[0] !== "angkasapura" || parts[1] !== "v1") return;
+  const [, , , airport, zoneId] = parts;
+  if (airport !== config.site.code || !zoneIds.has(zoneId)) {
+    log(`status topic ignored (unknown airport/zone): ${topic}`);
+    return;
+  }
+  const parsed = ToiletNoticePayloadSchema.parse(JSON.parse(raw));
+  if (parsed.status === "NORMAL") {
+    delete notices[zoneId];
+  } else {
+    notices[zoneId] = {
+      status: parsed.status,
+      message: parsed.message?.trim() || NOTICE_MESSAGES[parsed.status],
+      updatedAt: new Date(parsed.updatedAt ?? Date.now()).toISOString(),
+    };
+  }
+  log(`notice ${zoneId} → ${parsed.status}`);
+  const codes = displayByZone.get(zoneId);
+  if (codes) for (const code of codes) scheduleDisplay(code);
+}
+
 function handleMessage(topic: string, payload: Buffer) {
+  if (topic.startsWith(`${TOPIC_ROOT}/toilet-status/`)) {
+    try {
+      handleNotice(topic, payload.toString());
+    } catch (err) {
+      log("notice error", err instanceof Error ? err.message : err);
+    }
+    return;
+  }
   const parsedTopic = parseDeviceTopic(topic);
   if (!parsedTopic) return;
   const raw = payload.toString();
@@ -164,7 +211,10 @@ client.on("connect", () => {
   log(`connected to ${url}`);
   lastPublished.clear();
   client.publish(AGGREGATOR_STATUS_TOPIC, "online", { qos: 1, retain: true });
-  client.subscribe([TELEMETRY_FILTER, DEVICE_STATUS_FILTER], { qos: 1 });
+  client.subscribe(
+    [TELEMETRY_FILTER, DEVICE_STATUS_FILTER, TOILET_STATUS_FILTER],
+    { qos: 1 },
+  );
   // retained device messages replay immediately; publish once settled
   setTimeout(() => {
     if (!connected) return;

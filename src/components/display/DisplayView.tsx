@@ -17,8 +17,10 @@ import {
 import type {
   DisplaySnapshot,
   MiniZoneState,
+  ZoneNotice,
   ZoneState,
 } from "@/domain/snapshot";
+import { NOTICE_LABELS } from "@/domain/snapshot";
 import type { ConnectionMode } from "@/hooks/useDisplaySnapshot";
 import { cn } from "@/lib/cn";
 
@@ -87,10 +89,23 @@ function ZonePict({ kind, cls }: { kind: ZoneState["kind"]; cls: string }) {
   }
 }
 
+function NoticeOverlay({ notice }: { notice: ZoneNotice }) {
+  return (
+    <div
+      className={`zone-notice zone-notice-${notice.status.toLowerCase()}`}
+      role="status"
+    >
+      <div className="zone-notice-badge">{NOTICE_LABELS[notice.status]}</div>
+      <div className="zone-notice-msg">{notice.message}</div>
+    </div>
+  );
+}
+
 export function MainZoneCard({ zone }: { zone: ZoneState }) {
   const hasUrinal = zone.urinalTotal !== undefined && zone.urinalTotal > 0;
   return (
-    <div className="card card-glass main-card">
+    <div className="card card-glass main-card relative">
+      {zone.notice && <NoticeOverlay notice={zone.notice} />}
       <ZonePict kind={zone.kind} cls="pict big" />
       <div className="main-info">
         <Label id={zone.nameId} en={zone.nameEn} />
@@ -120,7 +135,8 @@ export function MainZoneCard({ zone }: { zone: ZoneState }) {
 
 export function FacilityCard({ zone }: { zone: ZoneState }) {
   return (
-    <div className="card card-glass fac-card">
+    <div className="card card-glass fac-card relative">
+      {zone.notice && <NoticeOverlay notice={zone.notice} />}
       <ZonePict kind={zone.kind} cls="pict fac" />
       <Label id={zone.nameId} en={zone.nameEn} />
       <div className="fac-bottom">

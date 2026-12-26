@@ -18,6 +18,11 @@ export const displayTopic = (code: string) => `${TOPIC_ROOT}/display/${code}`;
 export const TELEMETRY_FILTER = `${TOPIC_ROOT}/toilet/+/+/telemetry`;
 export const DEVICE_STATUS_FILTER = `${TOPIC_ROOT}/toilet/+/+/status`;
 
+/** Officer chat flags (Telegram/WhatsApp via n8n) → retained status topic. */
+export const toiletStatusTopic = (airport: string, zoneId: string) =>
+  `${TOPIC_ROOT}/toilet-status/${airport}/${zoneId}`;
+export const TOILET_STATUS_FILTER = `${TOPIC_ROOT}/toilet-status/+/+`;
+
 export const AGGREGATOR_STATUS_TOPIC = `${TOPIC_ROOT}/aggregator/status`;
 
 export type DeviceTopicLeaf = "telemetry" | "status";

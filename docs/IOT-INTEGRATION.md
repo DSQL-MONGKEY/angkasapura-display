@@ -74,7 +74,32 @@ angkasapura/v1/aggregator/status                       aggregator (retained, onl
 Device dengan status `offline` → seluruh zona yang dilayaninya dianggap basi
 (amber). Ini melengkapi cek `ts`.
 
-## 5. Alur data (di dalam mini-PC)
+## 5. Officer notice / status flag (retained)
+
+Petugas (Telegram bot via n8n) mengubah status operasional zona:
+
+```
+angkasapura/v1/toilet-status/{airport}/{zoneId}     (QoS1, RETAINED, publish oleh user `n8n`)
+```
+
+```jsonc
+{ "zoneId": "MALE", "status": "CLEANING",        // CLEANING | MAINTENANCE | RENOVATION | NORMAL
+  "message": "Sorry for the inconvenience.",      // opsional — default per status tersedia di app
+  "updatedAt": 1766700000000, "source": "telegram" }
+```
+
+| status | badge di layar | pesan default |
+|---|---|---|
+| `CLEANING` | CLEANING | *Sorry for the inconvenience.* |
+| `MAINTENANCE` | OUT OF ORDER | *Out of Order. Sorry for the inconvenience. Please use the nearest restroom* |
+| `RENOVATION` | RENOVATION | *Restroom Closed for Renovation. We apologize for the inconvenience.* |
+| `NORMAL` | (badge dihapus) | — |
+
+Aggregator subscribe `toilet-status/+/+` (retained) dan menyertakan `notice` pada zona
+di snapshot display; badge tampil sebagai overlay di kartu zona tanpa mengubah layout.
+Status bertahan sampai di-clear dengan `NORMAL` (retained).
+
+## 6. Alur data (di dalam mini-PC)
 
 ```
 Sensor ──(retained telemetry/status)──▶ EMQX ◀──(retained)── aggregator (in-memory, PM2)
@@ -90,7 +115,7 @@ TV Fully Kiosk ◀──ws subscribe display/{code}──┘
 Aggregator tidak menyimpan disk apa pun; bila di-restart ia subscribe ulang dan
 seluruh state device kembali dari retained EMQX.
 
-## 6. Onboarding perangkat baru
+## 7. Onboarding perangkat baru
 
 1. Tambahkan alamat stall device ke zona di **`/etc/angkasapura-display/site.json`**
    (atau `config/site.json` saat dev), misal `"SN-M3:C1"`.
@@ -101,14 +126,14 @@ seluruh state device kembali dari retained EMQX.
 5. Verifikasi: `pm2 logs asdp-aggregator` (tidak ada "unknown device") dan
    dashboard EMQX (Monitoring → Clients).
 
-## 7. Simulasi & uji tanpa perangkat
+## 8. Simulasi & uji tanpa perangkat
 
 ```bash
 bun run sim              # simulator semua device dari site.json (publish retained)
 bun scripts/smoke-mqtt.ts  # acceptance: authn, ACL, retained delivery, alur pipeline, recovery
 ```
 
-## 8. Contoh firmware (pseudocode ESP32)
+## 9. Contoh firmware (pseudocode ESP32)
 
 ```cpp
 const char* TOPIC = "angkasapura/v1/toilet/SHIA/SN-M3";
